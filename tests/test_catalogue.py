@@ -65,6 +65,10 @@ class CatalogueTest(unittest.TestCase):
         self.assertEqual(c.clean_description("<p>Abonnez-vous à Premium pour 2 €/mois !</p><p>Napoléon et l’Europe.</p>"), "Napoléon et l’Europe.")
         self.assertNotIn("2€/mois", c.clean_description("Attention, jusqu'au 21 janvier, l'abonnement est à 2€/mois (sans pub) 6/6 Zheng He."))
 
+    def test_legacy_interview_intro(self):
+        raw = '''<p>Vous écoutez le podcast "Les interviews Histoire", notre émission hebdomadaire gratuite pour tous. Abonnez-vous à "Timeline 5.000 ans d\'Histoire" et accédez à environ 350 podcasts d\'1 heure pour seulement 2€ par mois sans Pub ! Avec une nouvelle émission chaque semaine :</p><p>Un récit historique.</p>'''
+        self.assertEqual(c.clean_description(raw), "Un récit historique.")
+
     def test_search_accent_period_and_series(self):
         items = [{"id":"a","title":"Napoléon à Rome","description":"Le monde romain et l’Antiquité","date":"2026-01-01","link":""},
                  {"id":"b","title":"Les Vikings","description":"Au Moyen Âge","date":"2026-01-02","link":""}]
@@ -101,6 +105,7 @@ class CatalogueTest(unittest.TestCase):
             {"id":"b"*24,"title":"La fin de l’Empire","description":"Napoléon et Sainte-Hélène","date":"2026-01-02","link":""},
             {"id":"c"*24,"title":"Napoléon III","description":"Second Empire","date":"2026-01-03","link":""},
             {"id":"d"*24,"title":"Les Vikings","description":"Le monde scandinave","date":"2026-01-04","link":""},
+            {"id":"e"*24,"title":"Un épisode sans rapport direct","description":"Une mention de Napoléon dans un autre récit","date":"2026-01-05","link":""},
         ]
         sources = {"5000ans":items}
         self.assertEqual([x[2]["id"] for x in c.topic_episodes("napoleon",sources)],["a"*24,"b"*24])

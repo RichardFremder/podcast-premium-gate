@@ -45,7 +45,7 @@ PERIODS = {
 # Curated public thematic landing pages. Fixed slugs prevent arbitrary indexable search URLs.
 # Patterns are applied to normalized titles and public summaries, not to private audio.
 TOPICS = {
-    "napoleon": ("Napoléon et le Premier Empire", "De Bonaparte à Sainte-Hélène, explorez l’ascension de Napoléon, les campagnes, les institutions et la société impériale à travers les podcasts de Timeline Story.", r"\b(?:napoleon(?! (?:iii|3|trois)\b)\w*|bonaparte|premier empire|austerlitz|waterloo|sainte helene|marie louise|josephine de beauharnais)\b"),
+    "napoleon": ("Napoléon et le Premier Empire", "De Bonaparte à Sainte-Hélène, explorez l’ascension de Napoléon, les campagnes, les institutions et la société impériale à travers les podcasts de Timeline Story.", r"\b(?:napoleon(?! (?:iii|3|trois)\b)\w*|(?:napoleon|letizia|joseph|lucien|louis|jerome) bonaparte|premier empire|austerlitz|waterloo|sainte helene|marie louise|josephine de beauharnais)\b"),
     "revolution-francaise": ("La Révolution française", "De 1789 à la fin de la Révolution, retrouvez les récits sur les acteurs, les bouleversements politiques et la vie quotidienne des Français.", r"\b(?:revolution francaise|1789|prise de la bastille|robespierre|danton|marat|thermidor|guerres? de vendee|convention nationale|directoire|etats generaux)\b"),
     "louis-xiv": ("Louis XIV et le Grand Siècle", "Découvrez le Roi-Soleil, Versailles, la cour, les ambitions de la monarchie et les transformations du royaume de France au XVIIe siècle.", r"\b(?:louis xiv|roi soleil|grand siecle|colbert|madame de maintenon|madame de montespan|fouquet|vauban)\b"),
     "vikings": ("Les Vikings", "Les sociétés scandinaves, leurs voyages, leurs échanges et leurs conquêtes : des récits pour dépasser les idées reçues sur le monde viking.", r"\b(?:vikings?|normands? de rollon|rollon|leif erikson|erik le rouge|ragnar|drakkars?|age viking)\b"),
@@ -108,6 +108,8 @@ def clean_description(raw):
     for line in "".join(parser.parts).splitlines():
         line = re.sub(r"https?://[^\s]+", "", " ".join(line.split())).strip()
         line = KNOWN_PROMO.sub("", line)
+        # Exact legacy interview preamble: remove only the commercial opening, not editorial paragraphs.
+        line = re.sub(r'^Vous écoutez le podcast ["«]Les interviews Histoire["»], notre émission hebdomadaire gratuite pour tous\.\s*Abonnez-vous à ["«]Timeline 5\.000 ans d[’\x27]Histoire["»] et accédez à environ \d+ podcasts d[’\x27]1 heure pour seulement \d+(?:[,.]\d+)?\s*€\s*par mois sans pub\s*!\s*(?:Avec une nouvelle émission chaque semaine\s*:\s*)?', "", line, flags=re.I)
         # Discard only clearly promotional paragraphs; a historical price is not a promo.
         if PROMO_PRICE.search(line) and PROMO_CONTEXT.search(line):
             if re.match(r"^(?:attention[, !]|abonnez-vous|abonne-toi|profitez|offre|jusqu[’']au|l[’']abonnement|abonnement|soutenez|pour seulement|pour écouter|pour profiter)", line, re.I):
@@ -378,7 +380,7 @@ def topic_episodes(slug, sources):
         for e in episodes:
             title, desc = normalize(e["title"]), normalize(e["description"])
             title_matches, desc_matches = pattern.findall(title), pattern.findall(desc)
-            if title_matches or desc_matches:
+            if title_matches or len(desc_matches) >= 2:
                 score = (10 if title_matches else 0) + min(3,len(desc_matches))
                 results.append((score,key,e))
     return sorted(results,key=lambda r:(r[0],r[2]["date"],r[2]["id"],r[1]),reverse=True)
