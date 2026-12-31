@@ -8,3 +8,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://www.timeline-story.fr/sitemap.xml
+Sitemap: https://www.timeline-story.fr/catalogue-sitemap.xml
