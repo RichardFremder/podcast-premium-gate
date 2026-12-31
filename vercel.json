@@ -1,6 +1,26 @@
 {
   "routes": [
     {
+      "src": "/catalogue-sitemap\\.xml",
+      "dest": "/api/catalogue?mode=sitemap-index"
+    },
+    {
+      "src": "/catalogue-sitemap-(5000ans|interviews|5minutes|planete)\\.xml",
+      "dest": "/api/catalogue?mode=sitemap&series=$1"
+    },
+    {
+      "src": "/catalogue/?",
+      "dest": "/api/catalogue?mode=index"
+    },
+    {
+      "src": "/catalogue/(5000ans|interviews|5minutes|planete)/?",
+      "dest": "/api/catalogue?mode=series&series=$1"
+    },
+    {
+      "src": "/catalogue/(5000ans|interviews|5minutes|planete)/([a-f0-9]{24})",
+      "dest": "/api/catalogue?mode=episode&series=$1&episode=$2"
+    },
+    {
       "src": "/sitemap\\.xml",
       "dest": "/sitemap.xml"
     },
