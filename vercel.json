@@ -9,6 +9,18 @@
       "dest": "/api/catalogue?mode=sitemap&series=$1"
     },
     {
+      "src": "/catalogue-sitemap-themes\\.xml",
+      "dest": "/api/catalogue?mode=sitemap-topics"
+    },
+    {
+      "src": "/catalogue/themes/?",
+      "dest": "/api/catalogue?mode=topics"
+    },
+    {
+      "src": "/catalogue/themes/([a-z0-9-]+)/?",
+      "dest": "/api/catalogue?mode=topic&topic=$1"
+    },
+    {
       "src": "/catalogue/recherche/?",
       "dest": "/api/catalogue?mode=search"
     },

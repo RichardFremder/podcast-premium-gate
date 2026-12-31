@@ -4,7 +4,9 @@
 
 ## Découvrir
 - [Site officiel](https://www.timeline-story.fr/)
-- [Catalogue des podcasts](https://www.timeline-story.fr/podcasts.html)
+- [Catalogue des podcasts](https://www.timeline-story.fr/catalogue)
+- [Thèmes historiques et sélections d’épisodes](https://www.timeline-story.fr/catalogue/themes)
+- [Programmes de podcasts](https://www.timeline-story.fr/podcasts.html)
 - [Parcours historiques](https://www.timeline-story.fr/parcours.html)
 - [5.000 ans d'Histoire](https://www.timeline-story.fr/emission.html?id=5000ans)
 - [Les Interviews Histoire](https://www.timeline-story.fr/emission.html?id=interviews)

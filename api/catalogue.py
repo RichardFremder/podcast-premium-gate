@@ -41,6 +41,24 @@ PERIODS = {
     "moderne": ("Époque moderne", "renaissance|louis xiv|louis xv|louis xvi|francois ier|francois 1er|ancien regime|lumieres|revolution francaise|guerres de religion|henri iv|colomb|xvi e|xvii e|xviii e|xvie|xviie|xviiie"),
     "contemporaine": ("Époque contemporaine", "napoleon|xixe|xxe|xxie|guerre mondiale|republique|revolution industrielle|guerre froide|de gaulle|hitler|communisme|colonisation|decolonisation|empire colonial|1968|1914|1939|1945|1989"),
 }
+
+# Curated public thematic landing pages. Fixed slugs prevent arbitrary indexable search URLs.
+# Patterns are applied to normalized titles and public summaries, not to private audio.
+TOPICS = {
+    "napoleon": ("Napoléon et le Premier Empire", "De Bonaparte à Sainte-Hélène, explorez l’ascension de Napoléon, les campagnes, les institutions et la société impériale à travers les podcasts de Timeline Story.", r"\b(?:napoleon(?! (?:iii|3|trois)\b)\w*|bonaparte|premier empire|austerlitz|waterloo|sainte helene|marie louise|josephine de beauharnais)\b"),
+    "revolution-francaise": ("La Révolution française", "De 1789 à la fin de la Révolution, retrouvez les récits sur les acteurs, les bouleversements politiques et la vie quotidienne des Français.", r"\b(?:revolution francaise|1789|prise de la bastille|robespierre|danton|marat|thermidor|guerres? de vendee|convention nationale|directoire|etats generaux)\b"),
+    "louis-xiv": ("Louis XIV et le Grand Siècle", "Découvrez le Roi-Soleil, Versailles, la cour, les ambitions de la monarchie et les transformations du royaume de France au XVIIe siècle.", r"\b(?:louis xiv|roi soleil|grand siecle|colbert|madame de maintenon|madame de montespan|fouquet|vauban)\b"),
+    "vikings": ("Les Vikings", "Les sociétés scandinaves, leurs voyages, leurs échanges et leurs conquêtes : des récits pour dépasser les idées reçues sur le monde viking.", r"\b(?:vikings?|normands? de rollon|rollon|leif erikson|erik le rouge|ragnar|drakkars?|age viking)\b"),
+    "rome-antique": ("La Rome antique", "De la République à l’Empire, découvrez les Romains, leurs conquêtes, leurs institutions, leurs croyances et leur vie quotidienne.", r"\b(?:rome antique|romains?|romaines?|empire romain|republique romaine|jules cesar|gaule romaine|pompei|gladiateurs?|marc aurele|romulus|neron)\b"),
+    "egypte-antique": ("L’Égypte des pharaons", "Remontez le Nil des pharaons, explorez les dynasties, les croyances et les monuments de l’Égypte ancienne avec les récits et entretiens de Timeline Story.", r"\b(?:egypte antique|egypte ancienne|pharaons?|pharaonique|toutankhamon|ramses|cleopatre|akhenaton|nefertiti|pyramides? d egypte|champo(?:llion|lion))\b"),
+    "moyen-age": ("Le Moyen Âge", "Des royaumes médiévaux aux villes, aux croisades et aux grands changements de société, explorez plusieurs siècles d’histoire européenne et au-delà.", r"\b(?:moyen age|mediev\w*|meroving\w*|caroling\w*|vikings?|croisades?|templiers?|saint louis|charlemagne|guerre de cent ans|feodal\w*|capetien\w*|jeanne d arc)\b"),
+    "renaissance": ("La Renaissance", "Explorez les arts, les découvertes, les humanistes, les cours européennes et les mutations du monde aux XVe et XVIe siècles.", r"\b(?:renaissance|leonard de vinci|michel ange|francois (?:ier|1er)|catherine de medicis|mach iavel|machiavel|humanisme|erasme|gutenberg|christophe colomb)\b"),
+    "premiere-guerre-mondiale": ("La Première Guerre mondiale", "Des origines du conflit à ses conséquences, découvrez les sociétés, les expériences humaines et les bouleversements de 1914 à 1918.", r"\b(?:premiere guerre mondiale|grande guerre|1914 1918|14 18|verdun|chemin des dames|armistice de 1918|poilus?)\b"),
+    "seconde-guerre-mondiale": ("La Seconde Guerre mondiale", "Retrouvez les récits et entretiens sur les sociétés en guerre, la Résistance, l’Occupation, la Libération et les conséquences du conflit mondial.", r"\b(?:seconde guerre mondiale|deuxieme guerre mondiale|1939 1945|39 45|occupation allemande|resistance francaise|debarquement de normandie|shoah|vichy|liberation de paris)\b"),
+}
+TOPIC_PATTERNS = {slug: re.compile(value[2]) for slug, value in TOPICS.items()}
+TOPIC_MIN_EPISODES = 2
+
 LIMIT = 16 * 1024 * 1024
 CACHE = {}
 XML_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -249,7 +267,7 @@ def page(title, description, url, main, schema=None, noindex=False, premium=True
 <title>{esc(title)} | Timeline Story</title><meta name="description" content="{esc(' '.join(description.split())[:160])}">
 <link rel="icon" href="/favicon-32x32.png">{canonical_meta}{robots}{cover_meta}{structured}
 <style>{STYLE}</style></head>
-<body><header><nav aria-label="Navigation principale"><a class="brand" href="/"><img src="/TimelineStory.png" alt="">Timeline Story</a><a href="/podcasts.html">Podcasts</a><a href="/catalogue">Catalogue</a><a href="/premium.html" class="nav-premium">Premium</a></nav></header>
+<body><header><nav aria-label="Navigation principale"><a class="brand" href="/"><img src="/TimelineStory.png" alt="">Timeline Story</a><a href="/podcasts.html">Podcasts</a><a href="/catalogue">Catalogue</a><a href="/catalogue/themes">Thèmes</a><a href="/premium.html" class="nav-premium">Premium</a></nav></header>
 <main>{main}{premium_panel() if premium else ""}</main>
 <footer><a href="/qui-sommes-nous.html">Qui sommes-nous ?</a> · <a href="/contact.html">Contact</a></footer></body></html>"""
 
@@ -264,7 +282,7 @@ def render_index():
     items = "".join(card(s) for s in FEEDS)
     chips = "".join(f'<a class="chip" href="/catalogue/recherche?period={key}">{esc(label)}</a>' for key,(label,_) in PERIODS.items())
     body = '<section class="hero"><p class="eyebrow">TIMELINE STORY</p><h1>Explorez l’Histoire en podcasts.</h1><p>Un personnage, une époque, un événement ? Retrouvez les récits et les entretiens qui vous feront remonter le temps.</p></section>'
-    body += search_form() + '<h2>Explorer par période</h2><div class="chips">' + chips + '</div><div class="section-head"><h2>Nos émissions historiques</h2></div><div class="series-grid">' + items + '</div>'
+    body += search_form() + topic_navigation() + '<h2>Explorer par période</h2><div class="chips">' + chips + '</div><div class="section-head"><h2>Nos émissions historiques</h2></div><div class="series-grid">' + items + '</div>'
     return page("Catalogue des podcasts historiques", "Retrouvez les fiches des podcasts historiques de Timeline Story.", canonical(), body)
 
 def date_label(date):
@@ -324,17 +342,74 @@ def search_episodes(q, period, series, sources):
             results.append((score,key,e))
     return sorted(results,key=lambda r:(r[0],r[2]["date"],r[2]["id"]),reverse=True)
 
-def render_search(q, period, series, page_num):
-    selected = [series] if series else list(FEEDS)
+
+def topic_url(slug=""):
+    return ORIGIN + "/catalogue/themes" + ("/" + slug if slug else "")
+
+def topic_navigation(exclude=""):
+    links = "".join(f'<a class="chip" href="/catalogue/themes/{slug}">{esc(name)}</a>'
+                    for slug,(name,_,_) in TOPICS.items() if slug != exclude)
+    return '<section><div class="section-head"><h2>Explorer par thème</h2><a class="series-link" href="/catalogue/themes">Tous les thèmes →</a></div><div class="chips">' + links + '</div></section>'
+
+def render_topics_index():
+    items = "".join(f'<li><a class="episode-row" href="/catalogue/themes/{slug}"><div class="episode-text"><strong>{esc(name)}</strong><p class="excerpt">{esc(desc)}</p></div><span class="arrow" aria-hidden="true">→</span></a></li>'
+                    for slug,(name,desc,_) in TOPICS.items())
+    body = crumbs() + '<section class="hero"><p class="eyebrow">CATALOGUE THÉMATIQUE</p><h1>Les grands thèmes de l’Histoire</h1><p>Choisissez un personnage, une civilisation ou une époque. Les sélections sont actualisées à partir des résumés publics de nos podcasts.</p></section>'
+    body += '<ul class="episode-list">' + items + '</ul>' + search_form()
+    schema = {"@context":"https://schema.org","@type":"CollectionPage","name":"Les grands thèmes de l’Histoire","url":topic_url(),"inLanguage":"fr","mainEntity":{"@type":"ItemList","itemListElement":[{"@type":"ListItem","position":i,"name":v[0],"url":topic_url(s)} for i,(s,v) in enumerate(TOPICS.items(),1)]}}
+    return page("Les grands thèmes de l’Histoire en podcasts","Explorez les podcasts de Timeline Story par personnage, époque ou grande civilisation.",topic_url(),body,schema)
+
+def public_sources(selected=None):
     sources, unavailable = {}, []
     with ThreadPoolExecutor(max_workers=4) as executor:
-        futures = {executor.submit(get_feed,key):key for key in selected}
+        futures = {executor.submit(get_feed,key):key for key in (selected if selected is not None else FEEDS)}
         for fut in as_completed(futures):
             key = futures[fut]
             try:
                 sources[key] = fut.result()
             except Exception:
                 unavailable.append(key)
+    return sources, unavailable
+
+def topic_episodes(slug, sources):
+    pattern = TOPIC_PATTERNS[slug]
+    results = []
+    for key, episodes in sources.items():
+        for e in episodes:
+            title, desc = normalize(e["title"]), normalize(e["description"])
+            title_matches, desc_matches = pattern.findall(title), pattern.findall(desc)
+            if title_matches or desc_matches:
+                score = (10 if title_matches else 0) + min(3,len(desc_matches))
+                results.append((score,key,e))
+    return sorted(results,key=lambda r:(r[0],r[2]["date"],r[2]["id"],r[1]),reverse=True)
+
+def render_topic(slug, sources, unavailable):
+    name, desc, _ = TOPICS[slug]
+    url = topic_url(slug)
+    results = topic_episodes(slug,sources)
+    body = crumbs() + f'<div class="breadcrumb"><a href="/catalogue/themes">Tous les thèmes</a> / {esc(name)}</div><section class="hero"><p class="eyebrow">PODCASTS D’HISTOIRE</p><h1>{esc(name)}</h1><p>{esc(desc)}</p></section>'
+    if unavailable:
+        body += '<p class="notice">Certaines émissions sont temporairement indisponibles. Retrouvez les résultats accessibles ci-dessous ou réessayez plus tard.</p>'
+    body += f'<div class="section-head"><h2>Les épisodes à découvrir</h2><p>{len(results)} résultat{"s" if len(results)!=1 else ""}</p></div>'
+    body += '<p>Sélection automatique à partir des titres et résumés publics, avec les correspondances les plus directes en premier.</p>'
+    if results:
+        body += '<ul class="episode-list">' + "".join(episode_row(key,e,True,True) for _,key,e in results) + '</ul>'
+    else:
+        body += '<div class="empty"><p>Aucun épisode correspondant pour le moment. Explorez les autres thèmes ou utilisez la recherche.</p></div>'
+    body += topic_navigation(slug) + search_form()
+    schema = {"@context":"https://schema.org","@type":"CollectionPage","name":name+" – podcasts d’Histoire","description":desc,"url":url,"inLanguage":"fr","publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN},"mainEntity":{"@type":"ItemList","numberOfItems":len(results),"itemListElement":[{"@type":"ListItem","position":i,"item":{"@type":"PodcastEpisode","name":e["title"],"url":canonical(key,e["id"]),"partOfSeries":{"@type":"PodcastSeries","name":FEEDS[key][0]}}} for i,(_,key,e) in enumerate(results,1)]}}
+    return page(name+" – podcasts d’Histoire",desc,url,body,schema,noindex=len(results)<TOPIC_MIN_EPISODES and not unavailable)
+
+def sitemap_topics(sources):
+    root = ET.Element("{"+XML_NS+"}urlset")
+    urls = [topic_url()] + [topic_url(slug) for slug in TOPICS if len(topic_episodes(slug,sources)) >= TOPIC_MIN_EPISODES]
+    for url in urls:
+        node = ET.SubElement(root, "{"+XML_NS+"}url")
+        ET.SubElement(node, "{"+XML_NS+"}loc").text = url
+    return xml_doc(root)
+
+def render_search(q, period, series, page_num):
+    sources, unavailable = public_sources([series] if series else None)
     results = search_episodes(q, period, series, sources)
     per_page = 30
     pages = max(1,(len(results)+per_page-1)//per_page)
@@ -364,7 +439,7 @@ def xml_doc(root):
 
 def sitemap_index():
     root = ET.Element("{"+XML_NS+"}sitemapindex")
-    for series in FEEDS:
+    for series in (*FEEDS, "themes"):
         node = ET.SubElement(root, "{"+XML_NS+"}sitemap")
         ET.SubElement(node, "{"+XML_NS+"}loc").text = ORIGIN + "/catalogue-sitemap-" + series + ".xml"
     return xml_doc(root)
@@ -381,6 +456,19 @@ def respond(query):
     mode = query.get("mode", ["index"])[0]
     series = query.get("series", [""])[0]
     episode = query.get("episode", [""])[0]
+    if mode == "topics":
+        return 200, "text/html", render_topics_index()
+    if mode == "topic":
+        slug = query.get("topic", [""])[0]
+        if slug not in TOPICS:
+            return 404, "text/plain", "Thème introuvable"
+        sources, unavailable = public_sources()
+        return (503 if unavailable else 200), "text/html", render_topic(slug,sources,unavailable)
+    if mode == "sitemap-topics":
+        sources, unavailable = public_sources()
+        if unavailable:
+            return 503, "text/plain", "Catalogue temporairement indisponible."
+        return 200, "application/xml", sitemap_topics(sources)
     if mode == "search":
         q = query.get("q", [""])[0][:160].strip()
         period = query.get("period", [""])[0]

@@ -46,7 +46,8 @@ class CatalogueTest(unittest.TestCase):
 
     def test_xml_and_routes(self):
         root = ET.fromstring(c.sitemap_index())
-        self.assertEqual(len(root), 4)
+        self.assertEqual(len(root), 5)
+        self.assertIn(c.ORIGIN + '/catalogue-sitemap-themes.xml', [node[0].text for node in root])
         with patch.object(c, "get_feed", return_value=self.items):
             for mode in ("series","episode","sitemap"):
                 status, _, body = c.respond({"mode":[mode],"series":["5000ans"],"episode":[self.items[0]["id"]]})
@@ -92,6 +93,48 @@ class CatalogueTest(unittest.TestCase):
             c.parse_feed(b'<!DOCTYPE rss [<!ENTITY x "x">]><rss/>')
         with self.assertRaises(ValueError):
             c.parse_feed(b'<rss><channel/></rss>')
+
+
+    def test_thematic_pages_and_sitemap(self):
+        items = [
+            {"id":"a"*24,"title":"Napoléon à Austerlitz","description":"Une grande bataille","date":"2026-01-01","link":""},
+            {"id":"b"*24,"title":"La fin de l’Empire","description":"Napoléon et Sainte-Hélène","date":"2026-01-02","link":""},
+            {"id":"c"*24,"title":"Napoléon III","description":"Second Empire","date":"2026-01-03","link":""},
+            {"id":"d"*24,"title":"Les Vikings","description":"Le monde scandinave","date":"2026-01-04","link":""},
+        ]
+        sources = {"5000ans":items}
+        self.assertEqual([x[2]["id"] for x in c.topic_episodes("napoleon",sources)],["a"*24,"b"*24])
+        with patch.object(c,"public_sources", return_value=(sources,[])):
+            status, _, page = c.respond({"mode":["topic"],"topic":["napoleon"]})
+            self.assertEqual(status,200)
+            self.assertIn("Napoléon à Austerlitz",page)
+            self.assertNotIn("Napoléon III",page)
+            self.assertIn("2 résultats",page)
+            self.assertIn(c.topic_url("napoleon"),page)
+            self.assertIn('/catalogue/5000ans/'+"a"*24,page)
+            self.assertNotIn("noindex",page)
+            self.assertIn('href="/premium.html"',page)
+            schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',page).group(1))
+            self.assertEqual(schema["@type"],"CollectionPage")
+            self.assertEqual(schema["mainEntity"]["numberOfItems"],2)
+            self.assertEqual(schema["mainEntity"]["itemListElement"][0]["item"]["name"],items[0]["title"])
+            self.assertIn("noindex,follow",c.respond({"mode":["topic"],"topic":["vikings"]})[2])
+            self.assertEqual(c.respond({"mode":["topic"],"topic":["unknown"]})[0],404)
+            status, _, xml = c.respond({"mode":["sitemap-topics"]})
+            self.assertEqual(status,200)
+            self.assertEqual([node[0].text for node in ET.fromstring(xml)],[c.topic_url(),c.topic_url("napoleon")])
+        self.assertIn('/catalogue/themes/napoleon',c.render_index())
+        self.assertIn('/catalogue/themes/rome-antique',c.render_topics_index())
+
+    def test_topic_failure_and_safe_routes(self):
+        with patch.object(c,"public_sources", return_value=({},["5000ans"])):
+            self.assertEqual(c.respond({"mode":["topic"],"topic":["napoleon"]})[0],503)
+            self.assertEqual(c.respond({"mode":["sitemap-topics"]})[0],503)
+        self.assertEqual(c.respond({"mode":["topic"],"topic":["<script>"]})[0],404)
+        config = json.loads((pathlib.Path(__file__).parents[1]/"vercel.json").read_text())
+        for path, dest in [("/catalogue/themes","/api/catalogue?mode=topics"),("/catalogue/themes/napoleon","/api/catalogue?mode=topic&topic=$1"),("/catalogue-sitemap-themes.xml","/api/catalogue?mode=sitemap-topics")]:
+            route = next(r for r in config["routes"] if re.fullmatch(r["src"],path))
+            self.assertEqual(route["dest"],dest)
 
 if __name__ == "__main__":
     unittest.main()
