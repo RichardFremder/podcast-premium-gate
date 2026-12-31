@@ -56,6 +56,35 @@ class CatalogueTest(unittest.TestCase):
             self.assertEqual(c.respond({"mode":["episode"],"series":["5000ans"],"episode":["a"*24]})[0],404)
         self.assertEqual(c.respond({"mode":["series"],"series":["private"]})[0],404)
 
+    def test_price_cleanup_preserves_editorial_text(self):
+        raw = "<p>Attention, jusqu'au 21 janvier, l'abonnement est à 2€/mois (pour profiter des émissions 5.000 ans d'Histoire en entier, sans pub, avec les Bonus)</p><p>6/6 Zheng He, l’homme qui aurait pu changer le monde.</p>"
+        result = c.clean_description(raw)
+        self.assertEqual(result, "6/6 Zheng He, l’homme qui aurait pu changer le monde.")
+        self.assertEqual(c.clean_description("<p>En 1900, le prix était de 2 euros par mois.</p>"), "En 1900, le prix était de 2 euros par mois.")
+        self.assertEqual(c.clean_description("<p>Abonnez-vous à Premium pour 2 €/mois !</p><p>Napoléon et l’Europe.</p>"), "Napoléon et l’Europe.")
+        self.assertNotIn("2€/mois", c.clean_description("Attention, jusqu'au 21 janvier, l'abonnement est à 2€/mois (sans pub) 6/6 Zheng He."))
+
+    def test_search_accent_period_and_series(self):
+        items = [{"id":"a","title":"Napoléon à Rome","description":"Le monde romain et l’Antiquité","date":"2026-01-01","link":""},
+                 {"id":"b","title":"Les Vikings","description":"Au Moyen Âge","date":"2026-01-02","link":""}]
+        self.assertEqual(c.search_episodes("napoleon", "", "", {"5000ans":items})[0][2]["id"], "a")
+        self.assertEqual(c.search_episodes("", "moyen-age", "", {"5000ans":items})[0][2]["id"], "b")
+        self.assertEqual(c.search_episodes("Vikings", "", "interviews", {"5000ans":items}), [])
+        with patch.object(c, "get_feed", return_value=items):
+            status, _, page = c.respond({"mode":["search"],"q":["Vikings"],"series":["5000ans"]})
+            self.assertEqual(status, 200)
+            self.assertIn("1 résultat", page)
+            self.assertIn("noindex,follow", page)
+            self.assertIn("Les Vikings", page)
+            self.assertNotIn("Napoléon à Rome", page)
+
+    def test_covers_and_catalogue(self):
+        content = c.render_index()
+        for cover in c.COVERS.values():
+            self.assertIn(cover,content)
+        self.assertIn('action="/catalogue/recherche"',content)
+        self.assertIn('href="/premium.html"',content)
+
     def test_upstream_failure(self):
         with patch.object(c, "get_feed", side_effect=ValueError()):
             self.assertEqual(c.respond({"mode":["series"],"series":["5000ans"]})[0],503)

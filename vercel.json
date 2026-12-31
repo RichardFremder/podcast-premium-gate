@@ -9,6 +9,10 @@
       "dest": "/api/catalogue?mode=sitemap&series=$1"
     },
     {
+      "src": "/catalogue/recherche/?",
+      "dest": "/api/catalogue?mode=search"
+    },
+    {
       "src": "/catalogue/?",
       "dest": "/api/catalogue?mode=index"
     },
