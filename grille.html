@@ -155,7 +155,7 @@ nav {
 
 .nav-links {
   display: flex; align-items: center;
-  gap: 28px; list-style: none;
+  gap: clamp(10px, 1.4vw, 22px); list-style: none;
 }
 
 .nav-links a {
@@ -795,6 +795,9 @@ footer {
   .page-hero { padding: 100px 20px 40px; }
   .grille-section { padding: 32px 20px 60px; }
 }
+
+.catalogue-mobile-link { display: none; }
+@media (max-width: 900px) { .catalogue-mobile-link { display: inline-flex; align-items: center; padding: 8px 12px; border: 1px solid rgba(22,107,245,0.65); border-radius: 4px; color: var(--white); font-size: 13px; text-decoration: none; white-space: nowrap; } }
 </style>
 <script type="application/ld+json">
 {
@@ -845,8 +848,10 @@ footer {
     <img src="/TimelineStory.png" alt="Timeline Story" onerror="this.style.display='none'">
     <span class="nav-logo-text">Timeline Story</span>
   </a>
+  <a href="/catalogue" class="catalogue-mobile-link">Catalogue</a>
   <ul class="nav-links">
     <li><a href="/podcasts.html">Podcasts</a></li>
+    <li><a href="/catalogue">Catalogue</a></li>
     <li><a href="/parcours.html">Parcours</a></li>
     <li><a href="/invites.html">L'invité Histoire</a></li>
     <li><a href="/articles.html">Nos articles</a></li>
@@ -928,6 +933,7 @@ footer {
   </a>
   <ul class="footer-links">
     <li><a href="/podcasts.html">Podcasts</a></li>
+    <li><a href="/catalogue">Catalogue</a></li>
     <li><a href="/parcours.html">Parcours</a></li>
     <li><a href="/app.html">Radio</a></li>
     <li><a href="/invites.html">L'invité Histoire</a></li>
