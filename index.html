@@ -166,7 +166,7 @@ nav {
 
 .nav-links {
   display: flex; align-items: center;
-  gap: 28px; list-style: none;
+  gap: clamp(10px, 1.4vw, 22px); list-style: none;
 }
 
 .nav-links a {
@@ -821,6 +821,9 @@ footer {
   footer { flex-direction: column; gap: 20px; text-align: center; padding: 36px 20px; }
   .live-bar { padding: 0 20px; }
 }
+
+.catalogue-cta { background: transparent; border: 1px solid var(--blue); color: var(--white); }
+.catalogue-cta:hover { background: var(--blue); }
 </style>
 
 <script>
@@ -1049,6 +1052,7 @@ function renderPodcasts(items) {
   </a>
   <ul class="nav-links">
     <li><a href="/podcasts.html">Podcasts</a></li>
+    <li><a href="/catalogue">Catalogue</a></li>
     <li><a href="/parcours.html">Parcours</a></li>
     <li><a href="/invites.html">L'invité Histoire</a></li>
     <li><a href="/articles.html">Nos articles</a></li>
@@ -1096,6 +1100,7 @@ function renderPodcasts(items) {
 <div class="mobile-menu" id="mobile-menu">
   <a href="/">🏠 Accueil</a>
   <a href="/podcasts.html">🎙️ Podcasts</a>
+  <a href="/catalogue">Catalogue</a>
   <a href="/parcours.html">🧭 Parcours</a>
   <a href="/invites.html">🎤 L'invité Histoire</a>
   <a href="/articles.html">📰 Nos articles</a>
@@ -1148,6 +1153,7 @@ function renderPodcasts(items) {
         <svg viewBox="0 0 24 24" fill="white" width="16" height="16"><path d="M8 5v14l11-7z"/></svg>
         Écouter maintenant
       </a>
+      <a href="/catalogue" class="btn-blue catalogue-cta">Explorer nos podcasts historiques →</a>
       <a href="https://m.audiomeans.fr/s/S-tavkjvmo" class="btn-ghost">Devenir Premium →</a>
     </div>
   </div>
@@ -1306,6 +1312,7 @@ function renderPodcasts(items) {
   </a>
   <ul class="footer-links">
     <li><a href="/podcasts.html">Podcasts</a></li>
+    <li><a href="/catalogue">Catalogue</a></li>
     <li><a href="/parcours.html">Parcours</a></li>
     <li><a href="/app.html">Radio</a></li>
     <li><a href="/invites.html">L'invité Histoire</a></li>

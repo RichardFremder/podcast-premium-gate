@@ -51,7 +51,7 @@ nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; a
 .nav-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; }
 .nav-logo img { height: 38px; width: 38px; border-radius: 8px; object-fit: cover; }
 .nav-logo-text { font-size: 17px; color: var(--white); letter-spacing: 0.01em; }
-.nav-links { display: flex; align-items: center; gap: 28px; list-style: none; }
+.nav-links { display: flex; align-items: center; gap: clamp(10px, 1.4vw, 22px); list-style: none; }
 .nav-links a { font-size: 13px; font-weight: 500; color: var(--silver); text-decoration: none; transition: color 0.2s; }
 .nav-links a:hover { color: var(--white); }
 .nav-premium { background: var(--blue) !important; color: var(--white) !important; padding: 8px 18px; border-radius: 4px; }
@@ -102,6 +102,9 @@ footer { background: #040810; padding: 44px 40px; display: flex; align-items: ce
   .emission-grid { padding: 40px 20px; gap: 18px; grid-template-columns: repeat(auto-fill,minmax(150px,1fr)); }
   .page-hero { padding: 100px 20px 40px; }
 }
+
+.catalogue-mobile-link { display: none; }
+@media (max-width: 900px) { .catalogue-mobile-link { display: inline-flex; align-items: center; padding: 8px 12px; border: 1px solid rgba(22,107,245,0.65); border-radius: 4px; color: var(--white); font-size: 13px; text-decoration: none; white-space: nowrap; } }
 </style>
 <script type="application/ld+json">
 {
@@ -172,8 +175,10 @@ footer { background: #040810; padding: 44px 40px; display: flex; align-items: ce
     <img src="/TimelineStory.png" alt="Timeline Story" onerror="this.style.display='none'">
     <span class="nav-logo-text">Timeline Story</span>
   </a>
+  <a href="/catalogue" class="catalogue-mobile-link">Catalogue</a>
   <ul class="nav-links">
     <li><a href="/podcasts.html">Podcasts</a></li>
+    <li><a href="/catalogue">Catalogue</a></li>
     <li><a href="/parcours.html">Parcours</a></li>
     <li><a href="/invites.html">L'invité Histoire</a></li>
     <li><a href="/articles.html">Nos articles</a></li>
@@ -227,6 +232,7 @@ footer { background: #040810; padding: 44px 40px; display: flex; align-items: ce
   </a>
   <ul class="footer-links">
     <li><a href="/podcasts.html">Podcasts</a></li>
+    <li><a href="/catalogue">Catalogue</a></li>
     <li><a href="/parcours.html">Parcours</a></li>
     <li><a href="/app.html">Radio</a></li>
     <li><a href="/invites.html">L'invité Histoire</a></li>
