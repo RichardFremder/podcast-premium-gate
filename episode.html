@@ -801,7 +801,7 @@ footer {
       </button>
     </li>
     <li><a href="/newsletter.html">Newsletter</a></li>
-    <li><a href="/abonnement.html" class="nav-premium">Premium</a></li>
+    <li><a href="/premium.html" class="nav-premium">Premium</a></li>
   </ul>
 
   <!-- Search overlay -->
@@ -840,6 +840,7 @@ footer {
     </div>
   </div>
   <div class="episode-page-desc" id="ep-desc"></div>
+  <p style="margin:24px 0;"><a href="/premium.html" style="color:var(--blue);text-decoration:underline;">Découvrir l'abonnement Premium et les émissions sans publicité →</a></p>
   <a id="ep-back" href="/emission.html" style="display:inline-flex;align-items:center;gap:8px;color:var(--blue);text-decoration:none;font-size:14px;margin-bottom:48px;">← Retour aux émissions</a>
   <div id="disqus_thread"></div>
 </div>
@@ -1079,6 +1080,24 @@ async function loadEpisode() {
     }
     var ytUrl = props['Lien YouTube'] && props['Lien YouTube'].url ? props['Lien YouTube'].url : '';
     document.title = titre+' — Timeline Story';
+    if (desc.trim()) {
+      var meta = document.querySelector('meta[name="description"]');
+      if (!meta) { meta = document.createElement('meta'); meta.name = 'description'; document.head.appendChild(meta); }
+      meta.content = desc.replace(/\s+/g,' ').trim().slice(0,160);
+    }
+    var publicSeries = {'362011abd129805e9cbecf244b0ae2f1':'5000ans','362011abd129805882e2c8af26b44e35':'interviews','362011abd12980a3972ed54df9512573':'5minutes','362011abd12980dba7b8d18705bdfd00':'planete'};
+    var seriesKey = publicSeries[emissionId] || Object.keys(DB_MAP2).find(function(key){return key === emissionId || DB_MAP2[key] === emissionId;});
+    if (seriesKey && TYPE_MAP2[seriesKey] === 'audio' && /^[a-f0-9-]{32,36}$/i.test(pageId) && titre !== 'Sans titre') {
+      var canonical = 'https://www.timeline-story.fr/episode.html?id=' + encodeURIComponent(pageId) + '&emission=' + encodeURIComponent(seriesKey);
+      var canonicalLink = document.querySelector('link[rel="canonical"]');
+      if (!canonicalLink) { canonicalLink = document.createElement('link'); canonicalLink.rel = 'canonical'; document.head.appendChild(canonicalLink); }
+      canonicalLink.href = canonical;
+      var structured = {'@context':'https://schema.org','@type':'PodcastEpisode',name:titre,url:canonical,inLanguage:'fr',partOfSeries:{'@type':'PodcastSeries',name:EMISSIONS_INFO2[seriesKey].title},publisher:{'@id':'https://www.timeline-story.fr/#org'}};
+      if (desc.trim()) structured.description = desc;
+      if (dateRaw && /^\d{4}-\d{2}-\d{2}/.test(dateRaw)) structured.datePublished = dateRaw.slice(0,10);
+      if (/^\d{1,3}:\d{2}$/.test(temps)) { var parts=temps.split(':').map(Number); if(parts[1]<60) structured.duration='PT'+parts[0]+'M'+parts[1]+'S'; }
+      var schema = document.createElement('script'); schema.type='application/ld+json'; schema.textContent=JSON.stringify(structured); document.head.appendChild(schema);
+    }
     document.getElementById('ep-title').textContent=titre;
     // Mise en forme : paragraphes séparés par sauts de ligne
     var formatted = desc
@@ -1110,6 +1129,7 @@ loadEpisode();
 <script>
 var disqus_config=function(){this.page.url=window.location.href;this.page.identifier=new URLSearchParams(window.location.search).get('id');};
 (function(){var d=document,s=d.createElement('script');s.src='https://timeline-story-fr.disqus.com/embed.js';s.setAttribute('data-timestamp',+new Date());(d.head||d.body).appendChild(s);})();
+</script>
 <script src="/search-widget.js"></script>
 </body>
 </html>
