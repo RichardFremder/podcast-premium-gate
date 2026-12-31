@@ -804,7 +804,7 @@ footer {
       </button>
     </li>
     <li><a href="/newsletter.html">Newsletter</a></li>
-    <li><a href="/abonnement.html" class="nav-premium">Premium</a></li>
+    <li><a href="/premium.html" class="nav-premium">Premium</a></li>
   </ul>
 
   <!-- Search overlay -->
@@ -1004,7 +1004,8 @@ var typeOverride = new URLSearchParams(window.location.search).get('type') || nu
 if (dbOverride) DB_MAP[emissionId] = dbOverride;
 if (typeOverride) TYPE_MAP[emissionId] = typeOverride;
 
-var info = EMISSIONS_INFO[emissionId];
+var knownSeriesId = Object.keys(EMISSIONS_INFO).find(function(key) { return key === emissionId || (dbOverride && DB_MAP[key] === dbOverride); });
+var info = EMISSIONS_INFO[knownSeriesId];
 if (info) {
   document.getElementById('emission-title').textContent = info.title;
   document.getElementById('emission-desc').textContent = info.desc;
@@ -1164,6 +1165,13 @@ async function loadEmissionImage() {
     var em = data.results.find(function(e) {
       return e.properties['ID base'] && e.properties['ID base'].url === dbId;
     });
+    if (em && !info) {
+      var props = em.properties;
+      var title = props.Titre && props.Titre.title ? props.Titre.title.map(function(r){return r.plain_text;}).join('') : '';
+      var description = props.Description && props.Description.rich_text ? props.Description.rich_text.map(function(r){return r.plain_text;}).join('') : '';
+      if (title) { document.getElementById('emission-title').textContent = title; document.title = title + ' — Timeline Story'; }
+      if (description) document.getElementById('emission-desc').textContent = description;
+    }
     if (em && em.properties.Image && em.properties.Image.url) {
       var cover = document.getElementById('emission-cover');
       if (cover) { cover.src = em.properties.Image.url; cover.style.display = 'block'; }
