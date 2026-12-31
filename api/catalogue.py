@@ -4,12 +4,14 @@ import html
 import json
 import re
 import time
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import xml.etree.ElementTree as ET
 from datetime import timezone
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlsplit, urlencode
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 ORIGIN = "https://www.timeline-story.fr"
@@ -18,6 +20,26 @@ FEEDS = {
     "interviews": ("Les Interviews Histoire", "3dd7da91-1386-44a5-ad2b-108ac7086e0a"),
     "5minutes": ("5 Minutes d’Histoire", "db9500f3-fa94-4948-adab-340fc9980c6c"),
     "planete": ("La Planète des Hommes", "8056a31b-a92a-4eb6-bf1f-7ba3bf49c189"),
+}
+COVERS = {
+    "5000ans": "/images/5000ans.png",
+    "interviews": "/images/ITWhistoire.png",
+    "5minutes": "/images/5MINUTES.png",
+    "planete": "/images/LaPlaneteDesHommes.png",
+}
+SERIES_DESC = {
+    "5000ans": "Les grands récits de l’Histoire, des origines à nos jours.",
+    "interviews": "Des échanges avec des historiens, auteurs et spécialistes.",
+    "5minutes": "Des histoires à découvrir en quelques minutes.",
+    "planete": "Aux origines des sociétés et des civilisations.",
+}
+# Thematic vocabulary, not publication dates or formal historical classification.
+PERIODS = {
+    "prehistoire": ("Préhistoire", "prehistoire|paleolith|neolith|neandertal|homo sapiens|chasseurs cueilleurs|age de pierre"),
+    "antiquite": ("Antiquité", "antiquite|antique|pharaon|egypte antique|rome|romain|grece|grec|gaulois|mesopotam|perses|troie|carthage|babylone|alexandre le grand"),
+    "moyen-age": ("Moyen Âge", "moyen age|medieval|meroving|caroling|viking|croisade|templier|saint louis|charlemagne|guerre de cent ans|feodal|byzance|capetien"),
+    "moderne": ("Époque moderne", "renaissance|louis xiv|louis xv|louis xvi|francois ier|francois 1er|ancien regime|lumieres|revolution francaise|guerres de religion|henri iv|colomb|xvi e|xvii e|xviii e|xvie|xviie|xviiie"),
+    "contemporaine": ("Époque contemporaine", "napoleon|xixe|xxe|xxie|guerre mondiale|republique|revolution industrielle|guerre froide|de gaulle|hitler|communisme|colonisation|decolonisation|empire colonial|1968|1914|1939|1945|1989"),
 }
 LIMIT = 16 * 1024 * 1024
 CACHE = {}
@@ -38,13 +60,13 @@ class PlainText(HTMLParser):
         if tag in ("script", "style"):
             self.skip += 1
         if tag in ("p", "br", "li", "div"):
-            self.parts.append(" ")
+            self.parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag in ("script", "style"):
             self.skip = max(0, self.skip - 1)
         if tag in ("p", "li", "div"):
-            self.parts.append(" ")
+            self.parts.append("\n")
 
     def handle_data(self, data):
         if not self.skip:
@@ -54,8 +76,39 @@ def plain(raw):
     parser = PlainText()
     parser.feed(raw or "")
     text = " ".join("".join(parser.parts).split())
-    # No feed URLs, tracking parameters or embedded audio URLs are published.
     return re.sub(r"https?://[^\s]+", "", text).strip()
+
+PROMO_PRICE = re.compile(r"(?:\d+(?:[,.]\d+)?\s*(?:€|euros?)\s*(?:/\s*(?:mois|an|année)|par\s+(?:mois|an|année))?)", re.I)
+PROMO_CONTEXT = re.compile(r"\b(?:abonnement|abonnez-vous|abonne-toi|s[’\x27]abonner|premium|offre promotionnelle)\b", re.I)
+# The observed Audiomeans prefix has a parenthesized commercial explanation.
+KNOWN_PROMO = re.compile(r"^\s*Attention,?\s+jusqu[’']au\s+\d{1,2}\s+\w+(?:\s+\d{4})?,?\s+l[’']abonnement\s+est\s+à\s+\d+(?:[,.]\d+)?\s*(?:€|euros?)\s*/\s*mois\s*\([^)]{0,500}\)\s*[.!–—-]?\s*", re.I)
+
+def clean_description(raw):
+    parser = PlainText()
+    parser.feed(raw or "")
+    parts = []
+    for line in "".join(parser.parts).splitlines():
+        line = re.sub(r"https?://[^\s]+", "", " ".join(line.split())).strip()
+        line = KNOWN_PROMO.sub("", line)
+        # Discard only clearly promotional paragraphs; a historical price is not a promo.
+        if PROMO_PRICE.search(line) and PROMO_CONTEXT.search(line):
+            if re.match(r"^(?:attention[, !]|abonnez-vous|abonne-toi|profitez|offre|jusqu[’']au|l[’']abonnement|abonnement|soutenez|pour seulement|pour écouter|pour profiter)", line, re.I):
+                # If mixed with editorial text, remove only the first promotional sentence.
+                split = re.search(r"[!?]\s+|\.(?=\s+[A-ZÀ-Ü])", line)
+                if split:
+                    prefix = line[:split.end()]
+                    if PROMO_PRICE.search(prefix) and PROMO_CONTEXT.search(prefix):
+                        line = line[split.end():].strip()
+                    else:
+                        # Keep ambiguous mixed editorial text intact.
+                        pass
+                elif len(line) <= 320:
+                    line = ""
+        if line and not re.match(r"^Hébergé par Audiomeans\.", line, re.I):
+            parts.append(line)
+    text = "\n\n".join(parts)
+    # Audiomeans appends this notice even when the description is on a single line.
+    return re.sub(r"\s*Hébergé par Audiomeans\..*$", "", text, flags=re.I).strip()
 
 def field(node, name):
     return node.findtext(name, default="").strip()
@@ -78,7 +131,10 @@ def parse_feed(raw):
         if not guid or not title or blocked(item):
             continue
         # Public descriptive metadata only; never use enclosure, content:encoded or transcript.
-        description = plain(field(item, "description"))[:1600]
+        raw_description = field(item, "description")
+        description = clean_description(raw_description)[:1600]
+        if raw_description and not description:
+            description = "Résumé non disponible. Retrouvez cet épisode sur Timeline Story."
         if not description:
             continue
         key = hashlib.sha256(guid.encode("utf-8")).hexdigest()[:24]
@@ -125,49 +181,183 @@ def esc(value):
 def canonical(series="", episode=""):
     return ORIGIN + "/catalogue" + ("/" + series if series else "") + ("/" + episode if episode else "")
 
-def page(title, description, url, main, schema=None):
+def normalize(text):
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", "".join(
+        c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c)
+    )).split())
+
+def search_form(q="", period="", series=""):
+    options = '<option value="">Toutes les périodes</option>' + "".join(
+        f'<option value="{key}"{" selected" if key == period else ""}>{esc(label)}</option>'
+        for key,(label,_) in PERIODS.items())
+    series_options = '<option value="">Toutes les émissions</option>' + "".join(
+        f'<option value="{key}"{" selected" if key == series else ""}>{esc(name)}</option>'
+        for key,(name,_) in FEEDS.items())
+    return f'''<form class="search-panel" action="/catalogue/recherche" method="get" role="search">
+      <label class="sr-only" for="q">Sujet ou personnage historique</label>
+      <input id="q" name="q" type="search" maxlength="160" placeholder="Napoléon, Vikings, Révolution…" value="{esc(q)}">
+      <label class="sr-only" for="period">Période historique</label><select id="period" name="period">{options}</select>
+      <label class="sr-only" for="series">Émission</label><select id="series" name="series">{series_options}</select>
+      <button type="submit" class="button primary">Rechercher</button>
+    </form>'''
+
+def premium_panel():
+    return '''<aside class="premium-panel"><div><p class="eyebrow gold">TIMELINE PREMIUM</p>
+    <h2>Remontez le temps, sans interruption.</h2><p>Les grands récits en intégralité, sans publicité, le catalogue et les bonus réservés aux abonnés.</p></div>
+    <a class="button premium" href="/premium.html">Découvrir les avantages Premium <span aria-hidden="true">→</span></a></aside>'''
+
+STYLE = """
+:root{color-scheme:dark;--ink:#080f1e;--mid:#101d31;--card:#15233a;--blue:#166bf5;--light:#c8d6e8;--gold:#ffdf8a}
+*{box-sizing:border-box}body{margin:0;background:var(--ink);color:#fff;font:16px/1.65 'DM Sans',system-ui,sans-serif}
+a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8cc4ff;outline-offset:3px}
+header{border-bottom:1px solid #22314a;background:#0b1526}nav{max-width:1220px;margin:auto;padding:17px 30px;display:flex;align-items:center;gap:26px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:11px;margin-right:auto;font-size:19px;font-weight:700;letter-spacing:-.03em}.brand img{width:53px;height:53px;object-fit:contain}
+nav>a:not(.brand){font-size:14px;color:var(--light)}nav>a:hover,footer a:hover{color:white}.nav-premium{background:var(--blue);color:white!important;padding:9px 16px;border-radius:6px}
+main{width:min(1220px,100%);margin:auto;padding:40px 30px 60px}h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.16;letter-spacing:-.035em}h1{font-size:clamp(34px,5vw,64px);font-weight:750}h2{font-size:clamp(24px,3vw,34px);font-weight:700}h3{font-size:19px}
+p{color:var(--light)}.eyebrow{font-size:12px;font-weight:700;letter-spacing:.13em;color:#83b8ff;margin-bottom:12px}.gold{color:var(--gold)}
+.hero{padding:42px 0 34px;max-width:900px}.hero p:not(.eyebrow){font-size:19px;margin-top:16px;max-width:690px}
+.search-panel{display:grid;grid-template-columns:minmax(200px,1.5fr) minmax(155px,1fr) minmax(155px,1fr) auto;gap:10px;padding:14px;background:#14223a;border:1px solid #283951;border-radius:12px;margin:10px 0 32px}
+input,select,button{font:inherit}input,select{width:100%;min-width:0;background:#091425;color:white;border:1px solid #40536f;border-radius:7px;padding:13px 15px}input::placeholder{color:#a7b8d0}
+.button{display:inline-flex;align-items:center;justify-content:center;gap:10px;border:0;border-radius:7px;padding:13px 20px;font-weight:700;white-space:normal;cursor:pointer;line-height:1.35;min-height:48px}
+.primary{color:#fff;background:var(--blue)}.primary:hover,.nav-premium:hover{background:#0d4fd4}.secondary{border:1px solid #697b98;background:#15233a;color:white}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:36px 0 18px}.section-head p{font-size:14px}
+.series-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}.series-card{display:flex;flex-direction:column;overflow:hidden;background:var(--card);border-radius:12px;border:1px solid #293d5b;transition:border-color .15s,transform .15s}.series-card:hover{border-color:#83b8ff;transform:translateY(-3px)}.series-card img{width:100%;aspect-ratio:1;display:block;object-fit:cover;background:#172b46}.series-body{padding:20px;display:flex;flex-direction:column;flex:1;gap:9px}.series-body p{font-size:14px;line-height:1.45}.series-link{font-size:14px;font-weight:700;color:#9ac8ff;margin-top:auto;padding-top:6px}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0 35px}.chip{padding:9px 16px;border:1px solid #40536f;background:#122038;border-radius:999px;font-size:14px}.chip:hover{background:#203a61;border-color:#82b5ff}
+.breadcrumb{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:24px;color:var(--light);flex-wrap:wrap}.breadcrumb a{color:#a7ccff}
+.series-hero{display:grid;grid-template-columns:156px minmax(0,1fr);gap:28px;align-items:center;margin-bottom:28px}.series-hero img,.episode-cover{width:100%;aspect-ratio:1;border-radius:12px;object-fit:cover;box-shadow:0 12px 30px #0005}.series-hero p{margin-top:12px}
+.episode-list{list-style:none;padding:0;margin:0;display:grid;gap:9px}.episode-row{display:flex;align-items:center;gap:16px;border:1px solid #243752;background:#111f34;padding:14px 18px;border-radius:8px}.episode-row:hover{border-color:#7bb3ff;background:#172b46}.episode-row img{width:56px;height:56px;object-fit:cover;border-radius:6px;flex:none}.episode-row .episode-text{flex:1;min-width:0}.episode-row strong{display:block;font-size:16px;line-height:1.4}.episode-row time,.episode-meta{font-size:13px;color:#b9c9de}.episode-row .excerpt{font-size:13px;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.arrow{color:#9ac8ff;font-size:22px}
+.episode-hero{display:grid;grid-template-columns:minmax(140px,260px) minmax(0,1fr);gap:40px;align-items:center;padding:24px 0 40px}.episode-hero h1{font-size:clamp(32px,4vw,54px)}.episode-hero .episode-meta{margin-top:14px}.action-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:25px}.episode-content{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(270px,1fr);gap:32px;align-items:start}.summary{padding:30px;background:var(--card);border:1px solid #2b3d58;border-radius:12px}.summary h2{margin-bottom:20px}.summary p{font-size:18px;line-height:1.8;color:#e3eaf5;overflow-wrap:anywhere;white-space:pre-line}
+.premium-panel{display:flex;align-items:center;justify-content:space-between;gap:25px;margin-top:45px;padding:32px;border:1px solid #846d42;border-radius:13px;background:linear-gradient(120deg,#17263e,#1e2631)}.premium-panel h2{margin-bottom:10px}.premium-panel p:not(.eyebrow){max-width:650px}.premium{background:var(--gold);color:#172130;box-shadow:0 4px 20px #ffdf8a20}.premium:hover{background:#ffedb9}.episode-content .premium-panel{display:block;margin:0}.episode-content .premium-panel .button{margin-top:22px;width:100%}.episode-content .premium-panel h2{font-size:27px}
+.pagination{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:25px}.notice{border:1px solid #846d42;border-radius:8px;padding:14px;margin:15px 0;color:#ffdf8a}.empty{padding:28px;background:var(--card);border-radius:10px}
+footer{padding:26px 30px;border-top:1px solid #283951;color:var(--light);text-align:center;font-size:14px}footer a{margin:0 8px}
+@media(max-width:900px){.series-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.search-panel{grid-template-columns:1fr 1fr}.search-panel input{grid-column:1/-1}.search-panel button{grid-column:1/-1}.episode-content{grid-template-columns:1fr}.premium-panel{align-items:flex-start;flex-direction:column}.episode-hero{grid-template-columns:180px 1fr;gap:24px}}
+@media(max-width:560px){nav{padding:12px 16px;gap:12px}.brand{width:100%;font-size:18px}.brand img{height:40px;width:40px}nav>a:not(.brand){font-size:13px}main{padding:20px 16px 38px}.hero{padding:25px 0}.hero p:not(.eyebrow){font-size:16px}.search-panel{grid-template-columns:1fr;padding:10px;gap:9px}.series-grid{gap:10px}.series-body{padding:13px;gap:6px}.series-body h3{font-size:16px}.series-body p{font-size:12px}.series-link{font-size:12px}.series-hero{grid-template-columns:90px 1fr;gap:14px}.series-hero h1{font-size:30px}.episode-hero{grid-template-columns:1fr;gap:20px;padding:5px 0 24px}.episode-cover{width:160px}.episode-hero h1{font-size:34px}.action-row>.button{width:100%}.summary,.premium-panel{padding:22px}.summary p{font-size:16px}.episode-row{padding:12px;gap:11px}.episode-row img{width:44px;height:44px}.episode-row strong{font-size:14px}.section-head{display:block}.section-head p{margin-top:8px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+"""
+
+def page(title, description, url, main, schema=None, noindex=False, premium=True, image=None):
     structured = ""
     if schema:
-        # Escape script delimiters even in JSON-LD.
         value = json.dumps(schema, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
         structured = '<script type="application/ld+json">' + value + '</script>'
+    robots = '<meta name="robots" content="noindex,follow">' if noindex else ""
+    cover_meta = f'<meta property="og:image" content="{esc(ORIGIN + image)}">' if image else ""
+    canonical_meta = "" if noindex else f'<link rel="canonical" href="{esc(url)}">'
     return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{esc(title)} | Timeline Story</title><meta name="description" content="{esc(description[:160])}">
-<link rel="canonical" href="{esc(url)}">{structured}
-<style>body{{margin:0;background:#f8fafc;color:#17233c;font:17px/1.65 system-ui,sans-serif}}header{{background:#172c50;color:#fff;padding:1rem 5%}}header a{{color:white;margin-right:1.5rem}}main{{max-width:900px;margin:2.5rem auto;padding:0 1.25rem}}h1{{line-height:1.2;font-size:clamp(2rem,5vw,3rem)}}a{{color:#245d9c}}li{{margin:0.7rem 0}}.cta{{background:#17365e;color:white;display:inline-block;padding:0.7rem 1.2rem;border-radius:6px;margin:0.5rem 0}}footer{{border-top:1px solid #d5dce6;padding:1rem 5%;font-size:0.9rem}}time{{color:#516176}}</style></head>
-<body><header><nav aria-label="Navigation principale"><a href="/">Timeline Story</a><a href="/podcasts.html">Podcasts</a><a href="/catalogue">Catalogue</a><a href="/premium.html">Premium</a></nav></header>
-<main>{main}<aside><h2>Envie d’aller plus loin ?</h2><p>Découvrez l’offre Timeline Premium et ses avantages.</p><a class="cta" href="/premium.html">Découvrir Premium</a></aside></main>
+<title>{esc(title)} | Timeline Story</title><meta name="description" content="{esc(' '.join(description.split())[:160])}">
+<link rel="icon" href="/favicon-32x32.png">{canonical_meta}{robots}{cover_meta}{structured}
+<style>{STYLE}</style></head>
+<body><header><nav aria-label="Navigation principale"><a class="brand" href="/"><img src="/TimelineStory.png" alt="">Timeline Story</a><a href="/podcasts.html">Podcasts</a><a href="/catalogue">Catalogue</a><a href="/premium.html" class="nav-premium">Premium</a></nav></header>
+<main>{main}{premium_panel() if premium else ""}</main>
 <footer><a href="/qui-sommes-nous.html">Qui sommes-nous ?</a> · <a href="/contact.html">Contact</a></footer></body></html>"""
 
+def card(series):
+    name = FEEDS[series][0]
+    return f'<a class="series-card" href="/catalogue/{series}"><img src="{COVERS[series]}" alt="" width="360" height="360"><div class="series-body"><h3>{esc(name)}</h3><p>{esc(SERIES_DESC[series])}</p><span class="series-link">Explorer les épisodes →</span></div></a>'
+
+def crumbs(series=None):
+    return '<div class="breadcrumb"><a href="/catalogue">Catalogue</a>' + (f'<span aria-hidden="true">/</span><a href="/catalogue/{series}">{esc(FEEDS[series][0])}</a>' if series else "") + "</div>"
+
 def render_index():
-    items = "".join(f'<li><a href="/catalogue/{s}">{esc(name)}</a></li>' for s, (name, _) in FEEDS.items())
-    return page("Catalogue des podcasts historiques", "Retrouvez les fiches des podcasts historiques de Timeline Story.", canonical(),
-                "<h1>Catalogue des podcasts historiques</h1><p>Explorez les épisodes par émission.</p><ul>" + items + "</ul>")
+    items = "".join(card(s) for s in FEEDS)
+    chips = "".join(f'<a class="chip" href="/catalogue/recherche?period={key}">{esc(label)}</a>' for key,(label,_) in PERIODS.items())
+    body = '<section class="hero"><p class="eyebrow">TIMELINE STORY</p><h1>Explorez l’Histoire en podcasts.</h1><p>Un personnage, une époque, un événement ? Retrouvez les récits et les entretiens qui vous feront remonter le temps.</p></section>'
+    body += search_form() + '<h2>Explorer par période</h2><div class="chips">' + chips + '</div><div class="section-head"><h2>Nos émissions historiques</h2></div><div class="series-grid">' + items + '</div>'
+    return page("Catalogue des podcasts historiques", "Retrouvez les fiches des podcasts historiques de Timeline Story.", canonical(), body)
+
+def date_label(date):
+    if not date:
+        return ""
+    y,m,d = date.split("-")
+    months = ("janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre")
+    return f'{int(d)} {months[int(m)-1]} {y}'
+
+def episode_row(series, e, excerpt=False, include_cover=False):
+    meta = (esc(FEEDS[series][0]) + " · " if include_cover else "") + (f'<time datetime="{e["date"]}">{date_label(e["date"])}</time>' if e["date"] else "")
+    art = f'<img src="{COVERS[series]}" alt="" loading="lazy" width="56" height="56">' if include_cover else ""
+    desc = f'<p class="excerpt">{esc(e["description"][:220])}{"…" if len(e["description"])>220 else ""}</p>' if excerpt else ""
+    return f'<li><a class="episode-row" href="/catalogue/{series}/{e["id"]}">{art}<div class="episode-text"><div class="episode-meta">{meta}</div><strong>{esc(e["title"])}</strong>{desc}</div><span class="arrow" aria-hidden="true">→</span></a></li>'
 
 def render_series(series, episodes):
     name = FEEDS[series][0]
-    items = "".join(f'<li><a href="/catalogue/{series}/{e["id"]}">{esc(e["title"])}</a>'
-                    + (f' — <time datetime="{e["date"]}">{e["date"]}</time>' if e["date"] else "")
-                    + "</li>" for e in episodes)
-    body = f'<p><a href="/catalogue">Toutes les émissions</a></p><h1>{esc(name)}</h1><p>{len(episodes)} fiches issues du flux public.</p><ul>{items}</ul>'
+    items = "".join(episode_row(series,e) for e in episodes)
+    body = crumbs() + f'<section class="series-hero"><img src="{COVERS[series]}" alt="" width="200" height="200"><div><h1>{esc(name)}</h1><p>{esc(SERIES_DESC[series])}</p></div></section>'
+    body += search_form(series=series) + f'<div class="section-head"><h2>Tous les épisodes</h2><p>{len(episodes)} épisodes disponibles</p></div><ul class="episode-list">{items}</ul>'
     return page(name, "Épisodes du podcast " + name, canonical(series), body,
-                {"@context":"https://schema.org","@type":"PodcastSeries","name":name,"url":canonical(series),"publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN}})
+                {"@context":"https://schema.org","@type":"PodcastSeries","name":name,"url":canonical(series),"image":ORIGIN+COVERS[series],"publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN}},image=COVERS[series])
 
 def render_episode(series, e):
     name = FEEDS[series][0]
     url = canonical(series, e["id"])
-    body = f'<p><a href="/catalogue/{series}">{esc(name)}</a></p><h1>{esc(e["title"])}</h1>'
+    body = crumbs(series) + f'<section class="episode-hero"><img class="episode-cover" src="{COVERS[series]}" alt="{esc(name)}" width="260" height="260"><div><p class="eyebrow">{esc(name)}</p><h1>{esc(e["title"])}</h1>'
     if e["date"]:
-        body += f'<p>Publié le <time datetime="{e["date"]}">{e["date"]}</time></p>'
-    body += f'<p>{esc(e["description"])}</p>'
-    body += f'<p><a href="{esc(e["link"] or ("/emission.html?id=" + series))}">Retrouver le podcast</a></p>'
-    schema = {"@context":"https://schema.org","@type":"PodcastEpisode","name":e["title"],"description":e["description"],"url":url,
+        body += f'<p class="episode-meta">Publié le <time datetime="{e["date"]}">{date_label(e["date"])}</time></p>'
+    body += f'<div class="action-row"><a class="button primary" href="{esc(e["link"] or ("/emission.html?id=" + series))}">Écouter le podcast ▶</a><a class="button secondary" href="/catalogue/{series}">Tous les épisodes</a></div></div></section>'
+    body += f'<div class="episode-content"><article class="summary"><h2>À propos de cet épisode</h2><p>{esc(e["description"])}</p></article>{premium_panel()}</div>'
+    schema = {"@context":"https://schema.org","@type":"PodcastEpisode","name":e["title"],"description":e["description"],"url":url,"image":ORIGIN+COVERS[series],
               "partOfSeries":{"@type":"PodcastSeries","name":name,"url":canonical(series)},
               "publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN},"inLanguage":"fr"}
     if e["date"]:
         schema["datePublished"] = e["date"]
-    return page(e["title"], e["description"], url, body, schema)
+    return page(e["title"], e["description"], url, body, schema, premium=False,image=COVERS[series])
+
+def search_episodes(q, period, series, sources):
+    terms = [t for t in normalize(q).split() if t not in {"le","la","les","de","du","des","d","l","un","une","et","en","sur"}]
+    pattern = PERIODS[period][1] if period else None
+    results = []
+    for key, episodes in sources.items():
+        if series and key != series:
+            continue
+        for e in episodes:
+            title = normalize(e["title"])
+            desc = normalize(e["description"])
+            text = title + " " + desc
+            if pattern and not re.search(pattern,text):
+                continue
+            if not all(term in text for term in terms):
+                continue
+            score = sum(3 if term in title else 1 for term in terms)
+            if terms and " ".join(terms) in title:
+                score += 4
+            results.append((score,key,e))
+    return sorted(results,key=lambda r:(r[0],r[2]["date"],r[2]["id"]),reverse=True)
+
+def render_search(q, period, series, page_num):
+    selected = [series] if series else list(FEEDS)
+    sources, unavailable = {}, []
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = {executor.submit(get_feed,key):key for key in selected}
+        for fut in as_completed(futures):
+            key = futures[fut]
+            try:
+                sources[key] = fut.result()
+            except Exception:
+                unavailable.append(key)
+    results = search_episodes(q, period, series, sources)
+    per_page = 30
+    pages = max(1,(len(results)+per_page-1)//per_page)
+    page_num = min(max(1,page_num),pages)
+    body = crumbs() + '<section class="hero"><h1>Rechercher dans le catalogue</h1><p>Retrouvez un sujet ou un personnage à partir des résumés publics des épisodes.</p></section>' + search_form(q,period,series)
+    if unavailable:
+        body += '<p class="notice">Certaines émissions sont temporairement indisponibles. Les résultats disponibles restent affichés.</p>'
+    if period:
+        body += '<p>La sélection par période repose sur les mots-clés historiques présents dans les titres et résumés.</p>'
+    body += f'<div class="section-head"><h2>{len(results)} résultat{"s" if len(results)!=1 else ""}</h2><p>Page {page_num} sur {pages}</p></div>'
+    if results:
+        body += '<ul class="episode-list">' + "".join(episode_row(key,e,True,True) for _,key,e in results[(page_num-1)*per_page:page_num*per_page]) + '</ul>'
+    else:
+        body += '<div class="empty"><p>Aucun épisode trouvé. Essayez un autre mot-clé ou élargissez la période.</p></div>'
+    if pages>1:
+        body += '<nav class="pagination" aria-label="Pages de résultats">'
+        for label,n in (("← Précédent",page_num-1),("Suivant →",page_num+1)):
+            if 1<=n<=pages:
+                href="/catalogue/recherche?"+urlencode({"q":q,"period":period,"series":series,"page":n})
+                body += f'<a class="button secondary" href="{esc(href)}">{label}</a>'
+        body += "</nav>"
+    return (200 if sources else 503), page("Recherche dans le catalogue","Rechercher un épisode historique",canonical(),body,noindex=True)
+
 
 def xml_doc(root):
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
@@ -191,6 +381,19 @@ def respond(query):
     mode = query.get("mode", ["index"])[0]
     series = query.get("series", [""])[0]
     episode = query.get("episode", [""])[0]
+    if mode == "search":
+        q = query.get("q", [""])[0][:160].strip()
+        period = query.get("period", [""])[0]
+        if period not in PERIODS:
+            period = ""
+        if series not in FEEDS:
+            series = ""
+        try:
+            page_num = int(query.get("page", ["1"])[0][:8])
+        except ValueError:
+            page_num = 1
+        status, body = render_search(q,period,series,page_num)
+        return status, "text/html", body
     if mode == "index":
         return 200, "text/html", render_index()
     if mode == "sitemap-index":
@@ -219,13 +422,14 @@ class handler(BaseHTTPRequestHandler):
         self.serve(True)
 
     def serve(self, head_only):
-        status, content_type, body = respond(parse_qs(urlsplit(self.path).query))
+        query = parse_qs(urlsplit(self.path).query)
+        status, content_type, body = respond(query)
         data = body.encode("utf-8") if isinstance(body, str) else body
         self.send_response(status)
         self.send_header("Content-Type", content_type + "; charset=utf-8")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "public, max-age=0, s-maxage=3600, stale-while-revalidate=3600" if status == 200 else "no-store")
+        self.send_header("Cache-Control", "public, max-age=0, s-maxage=3600, stale-while-revalidate=3600" if status == 200 and query.get("mode", [""])[0] != "search" else "no-store")
         if status == 503:
             self.send_header("Retry-After", "300")
         self.end_headers()
