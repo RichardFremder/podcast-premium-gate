@@ -20,3 +20,6 @@
 - [Espace réservé aux abonnés](https://www.timeline-story.fr/abonnement.html)
 
 Les résumés publics sont distincts des contenus réservés aux abonnés. Pour les tarifs et conditions à jour, consulter la page Premium et l'offre de souscription.
+
+## Métadonnées des émissions
+Les fiches individuelles et les listes thématiques affichent la durée issue des métadonnées RSS, le statut public ou Premium et, lorsqu’il est connu, le numéro de partie. Les champs `duration` (ISO 8601) et `isAccessibleForFree` sont également disponibles dans les données structurées `PodcastEpisode`. Une partie publique ne doit pas être présentée comme une intégrale. Les fiches Premium sont des descriptions publiques de références réservées aux abonnés ; aucun accès audio privé n’est fourni.

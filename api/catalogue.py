@@ -319,6 +319,46 @@ PREMIUM_BY_TOPIC = {
 PREMIUM_TITLES = {hashlib.sha256(title.encode("utf-8")).hexdigest()[:24]: title
                   for titles in PREMIUM_BY_TOPIC.values() for title in titles}
 
+# Durées vérifiées dans les métadonnées éditeur le 1er janvier 2027, en secondes.
+# Ensemble limité aux fiches Premium déjà publiées ; aucune URL privée.
+PREMIUM_DURATIONS = {
+    "BONUS - De Gaulle, une certaine idée de la France": 457,
+    "BONUS - L'Histoire du Livre - #1 Avant Gutenberg": 1277,
+    "BONUS - Le SAS, de l'Italie à la victoire": 631,
+    "BONUS - Le carburant secret du IIIè Reich": 900,
+    "Bonus : L'Espagne du Cid": 611,
+    "Bonus : Le Moyen-Âge érotique": 898,
+    "Coca-Cola, l'Histoire secrète": 3309,
+    "De Gaulle, une certaine idée de la France": 4409,
+    "Hermann Goering, du Reich à Nuremberg": 3268,
+    "Hermann Goering, du Reich à Nuremberg - BONUS": 1201,
+    "Histoire de l’Ukraine #3 : Hitler ou Staline ?": 2841,
+    "L'Espagne du Cid": 3227,
+    "L'Histoire du Livre - #1 Avant Gutenberg": 3501,
+    "L'opération Fortitude !": 3080,
+    "La Course aux étoiles": 2885,
+    "La Fille de Napoléon": 2922,
+    "La bombe d'Hitler": 2405,
+    "Le Moyen-Âge érotique": 3500,
+    "Le carburant secret du IIIè Reich": 3102,
+    "Les Brunhoff #1 : une Famille française": 3007,
+    "Les Brunhoff #2 : une Famille française": 2330,
+    "Louis XIV, Puissance et Gloire ? #4": 4419,
+    "Louis XIV, grandeur et décadence #5": 3066,
+    "Louis XIV, les Frondes #2": 2749,
+    "Louis XIV, les débuts du règne #3": 2556,
+    "Louis XIV, situation du Royaume à sa naissance #1": 2831,
+    "L’Histoire du Pétrole #3 - Financer une idéologie": 2921,
+    "Pologne 1930 - 1995": 4981,
+    "Pourquoi le SAS est devenu une légende ?": 3436,
+    "Pourquoi le SAS est devenu une légende ? BONUS": 1450,
+    "Pourquoi le SAS est devenu une légende ? — De l’Italie à la victoire": 3219,
+    "Rocamadour": 3979,
+    "Saint Bernard, l'art Cistercien": 3550,
+    "Saint Bernard, l'art Cistercien - BONUS": 973,
+    "Vauban, précurseur de la France moderne": 3795,
+}
+
 LIMIT = 16 * 1024 * 1024
 CACHE = {}
 XML_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -398,6 +438,30 @@ def blocked(node):
                and (child.text or "").strip().lower() in ("yes", "true", "1")
                for child in node)
 
+def parse_duration(value):
+    """RSS iTunes metadata: seconds, MM:SS or HH:MM:SS; reject invalid values."""
+    value = (value or "").strip()
+    if not re.fullmatch(r"\d{1,6}(?::\d{2}){0,2}", value):
+        return None
+    parts = [int(p) for p in value.split(":")]
+    if any(p >= 60 for p in parts[1:]):
+        return None
+    seconds = sum(p * 60**i for i,p in enumerate(reversed(parts)))
+    return seconds if 0 < seconds < 86400 else None
+
+def duration_iso(seconds):
+    hours, remainder = divmod(seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    return "PT" + (f"{hours}H" if hours else "") + (f"{minutes}M" if minutes else "") + (f"{secs}S" if secs else "")
+
+def duration_label(seconds):
+    hours, remainder = divmod(seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    return " ".join(part for part in (f"{hours} h" if hours else "", f"{minutes} min" if minutes else "", f"{secs} s" if secs else "") if part)
+
+def duration_html(seconds):
+    return f'Durée : <time datetime="{duration_iso(seconds)}">{duration_label(seconds)}</time>' if seconds else ""
+
 def parse_feed(raw):
     if b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
         raise ValueError("Unexpected XML declarations")
@@ -435,8 +499,9 @@ def parse_feed(raw):
                     and re.fullmatch(r"/[A-Za-z0-9_/-]+", u.path) else "")
         except ValueError:
             link = ""
+        duration = parse_duration(field(item, "{http://www.itunes.com/dtds/podcast-1.0.dtd}duration"))
         episodes.setdefault(key, dict(id=key, title=title, description=description,
-                                     date=date, link=link))
+                                     date=date, link=link, duration=duration))
     if not episodes:
         raise ValueError("Empty public feed")
     return sorted(episodes.values(), key=lambda e: (e["date"], e["id"]), reverse=True)
@@ -465,6 +530,59 @@ def normalize(text):
     return " ".join(re.sub(r"[^a-z0-9]+", " ", "".join(
         c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c)
     )).split())
+
+def sequence_info(title):
+    """Only explicit n/total markers; no guesses from dates or thematic matches."""
+    before = re.match(r"^\s*(\d{1,3})\s*/\s*(\d{1,3})\s*[-–—:]?\s*(.+)$", title)
+    after = re.match(r"^(.+?)\s*[-–—:]?\s+(\d{1,3})\s*/\s*(\d{1,3})(?:\s+et fin)?\s*$", title, re.I)
+    if before:
+        number, total, name = before.groups()
+    elif after:
+        name, number, total = after.groups()
+    else:
+        return None
+    number,total = int(number),int(total)
+    group = normalize(name)
+    return (group,number,total) if group and 1 <= number <= total <= 100 and total >= 2 else None
+
+def sequence_links(series, e, episodes):
+    part = sequence_info(e["title"])
+    if not part:
+        return []
+    group,number,total = part
+    found = {}
+    for candidate in episodes:
+        other = sequence_info(candidate["title"])
+        if other and other[0] == group and other[2] == total and other[1] != number:
+            found.setdefault(other[1], []).append(candidate)
+    return [(n, rows[0]) for n, rows in sorted(found.items()) if len(rows) == 1]
+
+def episode_metadata(series, e):
+    items = ["Accès public"]
+    if e.get("duration"):
+        items.append(duration_html(e["duration"]))
+    part = sequence_info(e["title"])
+    if part:
+        items.append(f"Partie {part[1]} sur {part[2]}" if series == "5000ans" else f"Épisode {part[1]} sur {part[2]}")
+    return items
+
+def public_episode_schema(series, e):
+    url = canonical(series, e["id"])
+    item = {"@type":"PodcastEpisode","name":e["title"],"url":url,"isAccessibleForFree":True,
+            "partOfSeries":{"@type":"PodcastSeries","name":FEEDS[series][0],"url":canonical(series)}}
+    if e.get("duration"):
+        item["duration"] = duration_iso(e["duration"])
+    part = sequence_info(e["title"])
+    if part:
+        item["episodeNumber"] = part[1]
+    return item
+
+def premium_episode_schema(title):
+    item = {"@type":"PodcastEpisode","name":title,"url":premium_url(title),"isAccessibleForFree":False,
+            "partOfSeries":{"@type":"PodcastSeries","name":"5.000 ans d’Histoire – Premium"}}
+    if PREMIUM_DURATIONS.get(title):
+        item["duration"] = duration_iso(PREMIUM_DURATIONS[title])
+    return item
 
 def search_form(q="", period="", series=""):
     options = '<option value="">Toutes les périodes</option>' + "".join(
@@ -556,7 +674,7 @@ def date_label(date):
     return f'{int(d)} {months[int(m)-1]} {y}'
 
 def episode_row(series, e, excerpt=False, include_cover=False):
-    meta = (esc(FEEDS[series][0]) + " · " if include_cover else "") + (f'<time datetime="{e["date"]}">{date_label(e["date"])}</time>' if e["date"] else "")
+    meta = " · ".join(([esc(FEEDS[series][0])] if include_cover else []) + episode_metadata(series,e) + ([f'<time datetime="{e["date"]}">{date_label(e["date"])}</time>'] if e["date"] else []))
     art = f'<img src="{COVERS[series]}" alt="" loading="lazy" width="56" height="56">' if include_cover else ""
     desc = f'<p class="excerpt">{esc(e["description"][:220])}{"…" if len(e["description"])>220 else ""}</p>' if excerpt else ""
     return f'<li><a class="episode-row" href="/catalogue/{series}/{e["id"]}">{art}<div class="episode-text"><div class="episode-meta">{meta}</div><strong>{esc(e["title"])}</strong>{desc}</div><span class="arrow" aria-hidden="true">→</span></a></li>'
@@ -569,19 +687,28 @@ def render_series(series, episodes):
     return page(name, "Épisodes du podcast " + name, canonical(series), body,
                 {"@context":"https://schema.org","@type":"PodcastSeries","name":name,"url":canonical(series),"image":ORIGIN+COVERS[series],"publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN}},image=COVERS[series])
 
-def render_episode(series, e):
+def render_episode(series, e, episodes=()):
     name = FEEDS[series][0]
     url = canonical(series, e["id"])
     body = crumbs(series) + f'<section class="episode-hero"><img class="episode-cover" src="{COVERS[series]}" alt="{esc(name)}" width="260" height="260"><div><p class="eyebrow">{esc(name)}</p><h1>{esc(e["title"])}</h1>'
+    meta = episode_metadata(series,e)
     if e["date"]:
-        body += f'<p class="episode-meta">Publié le <time datetime="{e["date"]}">{date_label(e["date"])}</time></p>'
+        meta.append(f'Publié le <time datetime="{e["date"]}">{date_label(e["date"])}</time>')
+    body += '<p class="episode-meta">' + ' · '.join(meta) + '</p>'
     body += f'<div class="action-row"><a class="button primary" href="{esc(e["link"] or ("/emission.html?id=" + series))}">Écouter le podcast ▶</a><a class="button secondary" href="/catalogue/{series}">Tous les épisodes</a></div></div></section>'
     body += f'<div class="episode-content"><article class="summary"><h2>À propos de cet épisode</h2><p>{esc(e["description"])}</p></article>{premium_panel()}</div>'
-    schema = {"@context":"https://schema.org","@type":"PodcastEpisode","name":e["title"],"description":e["description"],"url":url,"image":ORIGIN+COVERS[series],
-              "partOfSeries":{"@type":"PodcastSeries","name":name,"url":canonical(series)},
+    schema = {"@context":"https://schema.org",**public_episode_schema(series,e),"description":e["description"],"image":ORIGIN+COVERS[series],
               "publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN},"inLanguage":"fr"}
     if e["date"]:
         schema["datePublished"] = e["date"]
+    siblings = sequence_links(series,e,episodes)
+    if siblings:
+        body += '<div class="section-head"><h2>Autres parties de cette série</h2></div><ul class="episode-list">' + ''.join(episode_row(series,other) for _,other in siblings) + '</ul>'
+        schema["mentions"] = [{"@type":"PodcastEpisode","name":other["title"],"url":canonical(series,other["id"])} for _,other in siblings]
+    themes = [slug for slug in TOPICS if editorial_decision(slug,e["title"]) is True or (editorial_decision(slug,e["title"]) is None and TOPIC_PATTERNS[slug].search(normalize(e["title"])))]
+    if themes:
+        body += '<div class="section-head"><h2>Sur le même thème</h2></div><div class="chips">' + ''.join(f'<a class="chip" href="/catalogue/themes/{slug}">{esc(TOPICS[slug][0])}</a>' for slug in themes) + '</div>'
+        schema["about"] = [{"@type":"Thing","name":TOPICS[slug][0]} for slug in themes]
     return page(e["title"], e["description"], url, body, schema, premium=False,image=COVERS[series])
 
 def search_episodes(q, period, series, sources):
@@ -671,13 +798,17 @@ def archive_references(slug, results, premium_titles):
             if not any(re.search(pattern,title) for title in titles)]
 
 def premium_row(title):
-    return f'<li><a class="episode-row" href="/catalogue/premium/{premium_key(title)}"><img src="{COVERS["5000ans"]}" alt="" loading="lazy" width="56" height="56"><div class="episode-text"><div class="episode-meta"><span class="premium-label">Premium · Réservé aux abonnés</span></div><strong>{esc(title)}</strong><p class="excerpt">Consulter les modalités d’accès à cette émission.</p></div><span class="arrow" aria-hidden="true">→</span></a></li>'
+    duration = duration_html(PREMIUM_DURATIONS.get(title))
+    meta = '<span class="premium-label">Premium · Réservé aux abonnés</span>' + (' · ' + duration if duration else '')
+    return f'<li><a class="episode-row" href="/catalogue/premium/{premium_key(title)}"><img src="{COVERS["5000ans"]}" alt="" loading="lazy" width="56" height="56"><div class="episode-text"><div class="episode-meta">{meta}</div><strong>{esc(title)}</strong><p class="excerpt">Consulter les modalités d’accès à cette émission.</p></div><span class="arrow" aria-hidden="true">→</span></a></li>'
 
 def render_premium_episode(title):
     url = premium_url(title)
     themes = "".join(f'<a class="chip" href="/catalogue/themes/{slug}">{esc(TOPICS[slug][0])}</a>' for slug in TOPICS if title in premium_topic_titles(slug))
-    body = crumbs() + f'<section class="episode-hero"><img class="episode-cover" src="{COVERS["5000ans"]}" alt="" width="260" height="260"><div><p class="eyebrow gold">TIMELINE STORY PREMIUM</p><h1>{esc(title)}</h1><p>Cette émission figure au catalogue Premium de Timeline Story. Son écoute est réservée aux abonnés.</p><div class="action-row"><a class="button premium" href="/premium.html">Devenir abonné Premium →</a><a class="button secondary" href="/abonnement.html">Déjà abonné ? Écouter</a></div></div></section><div class="chips">{themes}</div>'
-    schema = {"@context":"https://schema.org","@type":"PodcastEpisode","name":title,"url":url,"isAccessibleForFree":False,"inLanguage":"fr","partOfSeries":{"@type":"PodcastSeries","name":"5.000 ans d’Histoire – Premium"},"publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN}}
+    duration = duration_html(PREMIUM_DURATIONS.get(title))
+    meta = '<p class="episode-meta">Réservé aux abonnés Premium' + (' · ' + duration if duration else '') + '</p>'
+    body = crumbs() + f'<section class="episode-hero"><img class="episode-cover" src="{COVERS["5000ans"]}" alt="" width="260" height="260"><div><p class="eyebrow gold">TIMELINE STORY PREMIUM</p><h1>{esc(title)}</h1>{meta}<p>Cette émission figure au catalogue Premium de Timeline Story. Son écoute est réservée aux abonnés.</p><div class="action-row"><a class="button premium" href="/premium.html">Devenir abonné Premium →</a><a class="button secondary" href="/abonnement.html">Déjà abonné ? Écouter</a></div></div></section><div class="chips">{themes}</div>'
+    schema = {"@context":"https://schema.org",**premium_episode_schema(title),"inLanguage":"fr","publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN},"about":[{"@type":"Thing","name":TOPICS[slug][0]} for slug in TOPICS if title in premium_topic_titles(slug)]}
     return page(title,"Émission réservée aux abonnés Timeline Story Premium.",url,body,schema,premium=False,image=COVERS["5000ans"])
 
 def topic_episodes(slug, sources):
@@ -717,10 +848,10 @@ def render_topic(slug, sources, unavailable):
     if archives:
         body += '<div class="section-head" id="references-archives"><h2>Autres références d’archives</h2></div><p>Ces titres ont été sélectionnés par la rédaction ; leur disponibilité et leur mode d’accès restent à confirmer.</p><ul class="episode-list">' + "".join(f'<li><div class="episode-row"><div class="episode-text"><div class="episode-meta">Accès à confirmer</div><strong>{esc(t)}</strong></div></div></li>' for t in archives) + '</ul><p><a class="series-link" href="/contact.html">Contacter Timeline Story pour retrouver un épisode →</a></p>'
     body += topic_navigation(slug) + search_form()
-    schema = {"@context":"https://schema.org","@type":"CollectionPage","name":name+" – podcasts d’Histoire","description":desc,"url":url,"inLanguage":"fr","publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN},"mainEntity":{"@type":"ItemList","numberOfItems":len(results),"itemListElement":[{"@type":"ListItem","position":i,"item":{"@type":"PodcastEpisode","name":e["title"],"url":canonical(key,e["id"]),"partOfSeries":{"@type":"PodcastSeries","name":FEEDS[key][0]}}} for i,(_,key,e) in enumerate(results,1)]}}
+    schema = {"@context":"https://schema.org","@type":"CollectionPage","name":name+" – podcasts d’Histoire","description":desc,"url":url,"inLanguage":"fr","publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN},"mainEntity":{"@type":"ItemList","numberOfItems":len(results),"itemListElement":[{"@type":"ListItem","position":i,"item":public_episode_schema(key,e)} for i,(_,key,e) in enumerate(results,1)]}}
     items = schema["mainEntity"]["itemListElement"]
     for title in premium_titles:
-        items.append({"@type":"ListItem","position":len(items)+1,"item":{"@type":"PodcastEpisode","name":title,"url":premium_url(title),"isAccessibleForFree":False}})
+        items.append({"@type":"ListItem","position":len(items)+1,"item":premium_episode_schema(title)})
     schema["mainEntity"]["numberOfItems"] = len(items)
     return page(name+" – podcasts d’Histoire",desc,url,body,schema,noindex=len(items)<TOPIC_MIN_EPISODES and not unavailable)
 
@@ -829,7 +960,7 @@ def respond(query):
     match = next((e for e in episodes if e["id"] == episode), None)
     if match is None:
         return 404, "text/plain", "Épisode introuvable"
-    return 200, "text/html", render_episode(series, match)
+    return 200, "text/html", render_episode(series, match, episodes)
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):

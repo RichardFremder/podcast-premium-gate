@@ -14,6 +14,7 @@ RSS = b"""<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channe
 <item><guid>stable-guid</guid><title>History &amp; culture</title>
 <description><![CDATA[<p>A public summary</p><script>hidden</script> https://secret.invalid/token]]></description>
 <pubDate>Tue, 29 Dec 2026 10:00:00 GMT</pubDate>
+<itunes:duration>00:29:15</itunes:duration>
 <link>https://podcasts.audiomeans.fr/series/episode?token=hidden</link>
 <enclosure url="https://secret.invalid/private.mp3" type="audio/mpeg"/></item>
 <item><guid>blocked</guid><title>Hidden</title><description>Do not publish</description><itunes:block>Yes</itunes:block></item>
@@ -31,6 +32,7 @@ class CatalogueTest(unittest.TestCase):
         self.assertEqual(e["description"], "A public summary")
         self.assertEqual(e["date"], "2026-12-29")
         self.assertEqual(e["link"], "https://podcasts.audiomeans.fr/series/episode")
+        self.assertEqual(e["duration"], 1755)
         self.assertNotIn("secret", json.dumps(e))
 
     def test_html_and_schema(self):
@@ -42,6 +44,9 @@ class CatalogueTest(unittest.TestCase):
         schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', body).group(1))
         self.assertEqual(schema["@type"], "PodcastEpisode")
         self.assertEqual(schema["name"], e["title"])
+        self.assertEqual(schema["duration"], "PT29M15S")
+        self.assertIs(schema["isAccessibleForFree"], True)
+        self.assertIn('Durée : <time datetime="PT29M15S">29 min 15 s</time>', body)
         self.assertIn(c.canonical("5000ans", e["id"]), body)
 
     def test_xml_and_routes(self):
@@ -180,6 +185,9 @@ class CatalogueTest(unittest.TestCase):
         self.assertNotIn("<audio",page)
         schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',page).group(1))
         self.assertIs(schema["isAccessibleForFree"],False)
+        self.assertEqual(schema["duration"], "PT48M42S")
+        self.assertIn('Durée : <time datetime="PT48M42S">48 min 42 s</time>',page)
+        self.assertEqual(set(c.PREMIUM_DURATIONS),set(c.PREMIUM_TITLES.values()))
         self.assertEqual(c.respond({"mode":["premium-episode"],"episode":["a"*24]})[0],404)
         topic = c.render_topic("napoleon",{},[])
         self.assertIn("Premium · Réservé aux abonnés",topic)
@@ -190,6 +198,29 @@ class CatalogueTest(unittest.TestCase):
         schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',topic).group(1))
         self.assertEqual(schema["mainEntity"]["numberOfItems"],1)
         self.assertNotIn("Le Concordat",json.dumps(schema))
+
+    def test_duration_formats_and_unknown(self):
+        for value,seconds in [("29:15",1755),("1755",1755),("1:01:02",3662),("45",45),("",None),("0",None),("29:99",None),("999999",None),("bad",None)]:
+            self.assertEqual(c.parse_duration(value),seconds)
+        self.assertEqual(c.duration_html(None),"")
+        no_duration = dict(self.items[0], duration=None)
+        self.assertNotIn("duration",c.public_episode_schema("5000ans",no_duration))
+        self.assertNotIn("Durée :",c.render_episode("5000ans",no_duration))
+
+    def test_series_parts_and_links(self):
+        first = dict(self.items[0], title="1/6 - Saint Louis", id="a"*24)
+        second = dict(self.items[0], title="Saint Louis - 2/6", id="b"*24)
+        unrelated = dict(self.items[0], title="2/6 - Rome", id="c"*24)
+        self.assertEqual(c.sequence_info(first["title"]),("saint louis",1,6))
+        self.assertEqual(c.sequence_info(second["title"]),("saint louis",2,6))
+        self.assertIsNone(c.sequence_info("1/1 - Un sujet"))
+        self.assertIsNone(c.sequence_info("Saint Louis - 7/6"))
+        self.assertEqual(c.sequence_links("5000ans",first,[first,second,unrelated]),[(2,second)])
+        body = c.render_episode("5000ans",first,[first,second,unrelated])
+        self.assertIn("Partie 1 sur 6",body)
+        self.assertIn(c.canonical("5000ans",second["id"]),body)
+        self.assertNotIn(c.canonical("5000ans",unrelated["id"]),body)
+        self.assertIn("Sur le même thème",body)
 
     def test_topic_failure_and_safe_routes(self):
         with patch.object(c,"public_sources", return_value=({},["5000ans"])):
