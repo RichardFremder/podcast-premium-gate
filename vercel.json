@@ -9,6 +9,10 @@
       "dest": "/api/catalogue?mode=sitemap&series=$1"
     },
     {
+      "src": "/catalogue/premium/([a-f0-9]{24})/?",
+      "dest": "/api/catalogue?mode=premium-episode&episode=$1"
+    },
+    {
       "src": "/catalogue-sitemap-themes\\.xml",
       "dest": "/api/catalogue?mode=sitemap-topics"
     },

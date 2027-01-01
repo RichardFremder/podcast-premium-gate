@@ -109,7 +109,7 @@ class CatalogueTest(unittest.TestCase):
         ]
         sources = {"5000ans":items}
         self.assertEqual([x[2]["id"] for x in c.topic_episodes("napoleon",sources)],["a"*24,"b"*24])
-        with patch.object(c,"public_sources", return_value=(sources,[])):
+        with patch.object(c,"public_sources", return_value=(sources,[])), patch.object(c,"PREMIUM_TITLES",{}):
             status, _, page = c.respond({"mode":["topic"],"topic":["napoleon"]})
             self.assertEqual(status,200)
             self.assertIn("Napoléon à Austerlitz",page)
@@ -131,13 +131,73 @@ class CatalogueTest(unittest.TestCase):
         self.assertIn('/catalogue/themes/napoleon',c.render_index())
         self.assertIn('/catalogue/themes/rome-antique',c.render_topics_index())
 
+
+    def test_editorial_overrides(self):
+        cases = [
+            ("napoleon","Victor Hugo - 14/14 et fin",True),
+            ("napoleon","Le sceptre et la plume - Bruno de Cessole",False),
+            ("napoleon","La peur du peuple - Marie-Hélène Baylac",False),
+            ("revolution-francaise","Louis XVI et la Révolution, un peuple et son roi #1",True),
+            ("revolution-francaise","L’éloge des moches",False),
+            ("louis-xiv","L’Histoire de France : la France baroque 24/37",True),
+            ("louis-xiv","L’Histoire de France : le Siècle des Lumières 26/37",True),
+            ("louis-xiv","L’Histoire de France : le Siècle de Louis XIV 25/37",True),
+            ("louis-xiv","L’Histoire de France : la Restauration 30/37",False),
+            ("vikings","Le 20 Août 1975, cap sur Mars",False),
+            ("vikings","Erik le Rouge, la saga des vikings vers l’Amérique",True),
+            ("rome-antique","L’Inquisition 5/7 : L’Inquisition Romaine",False),
+            ("rome-antique","Les Borgia",False),
+            ("rome-antique","La torture au Moyen-âge",False),
+            ("rome-antique","Charette",False),
+            ("rome-antique","Le Théâtre : le Théâtre romain - 5/22",False),
+            ("rome-antique","Le Théâtre : la Musique à Rome - 9/22",True),
+            ("rome-antique","Le Théâtre : Comédie et tragédie à Rome - 10/22",True),
+            ("moyen-age","L'Histoire de France : Pénétration barbare 4/37",True),
+            ("moyen-age","L'Histoire de France : la Fin de la Guerre de Cent Ans 21/37",True),
+            ("moyen-age","L'Histoire de France : la Pax Romana 3/37",False),
+            ("moyen-age","L'Histoire de France : des Guerres d'Italie 22/37",False),
+            ("moyen-age","Histoire des Ninjas",False),
+            ("moyen-age","Le 20 août 1975, cap sur Mars, la planète rouge",False),
+            ("moyen-age","Saint Bernard, l'art Cistercien - 6/6",True),
+            ("moyen-age","Paris au Moyen-Âge - 13/20",True),
+            ("seconde-guerre-mondiale","Le carburant secret du IIIè Reich - 6/6 et fin",True),
+            ("seconde-guerre-mondiale","Les invasions barbares : l’Empire contre-attaque ? - 21/23",False),
+            ("seconde-guerre-mondiale","L’Empire contre-attaque",True),
+        ]
+        for slug,title,expected in cases:
+            with self.subTest(slug=slug,title=title):
+                self.assertIs(c.editorial_decision(slug,title),expected)
+
+    def test_premium_metadata_only_and_archive_labels(self):
+        title = "La Fille de Napoléon"
+        self.assertIn(title,c.premium_topic_titles("napoleon"))
+        key = c.premium_key(title)
+        status, _, page = c.respond({"mode":["premium-episode"],"episode":[key]})
+        self.assertEqual(status,200)
+        self.assertIn('href="/premium.html"',page)
+        self.assertIn('href="/abonnement.html"',page)
+        self.assertNotIn("audiomeans",page)
+        self.assertNotIn("<audio",page)
+        schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',page).group(1))
+        self.assertIs(schema["isAccessibleForFree"],False)
+        self.assertEqual(c.respond({"mode":["premium-episode"],"episode":["a"*24]})[0],404)
+        topic = c.render_topic("napoleon",{},[])
+        self.assertIn("Premium · Réservé aux abonnés",topic)
+        self.assertIn("Accès à confirmer",topic)
+        self.assertIn("Le Concordat",topic)
+        self.assertIn(c.premium_url(title),topic)
+        self.assertIn(c.premium_url(title),[node[0].text for node in ET.fromstring(c.sitemap_topics({}))])
+        schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',topic).group(1))
+        self.assertEqual(schema["mainEntity"]["numberOfItems"],1)
+        self.assertNotIn("Le Concordat",json.dumps(schema))
+
     def test_topic_failure_and_safe_routes(self):
         with patch.object(c,"public_sources", return_value=({},["5000ans"])):
             self.assertEqual(c.respond({"mode":["topic"],"topic":["napoleon"]})[0],503)
             self.assertEqual(c.respond({"mode":["sitemap-topics"]})[0],503)
         self.assertEqual(c.respond({"mode":["topic"],"topic":["<script>"]})[0],404)
         config = json.loads((pathlib.Path(__file__).parents[1]/"vercel.json").read_text())
-        for path, dest in [("/catalogue/themes","/api/catalogue?mode=topics"),("/catalogue/themes/napoleon","/api/catalogue?mode=topic&topic=$1"),("/catalogue-sitemap-themes.xml","/api/catalogue?mode=sitemap-topics")]:
+        for path, dest in [("/catalogue/themes","/api/catalogue?mode=topics"),("/catalogue/themes/napoleon","/api/catalogue?mode=topic&topic=$1"),("/catalogue-sitemap-themes.xml","/api/catalogue?mode=sitemap-topics"),("/catalogue/premium/"+"a"*24,"/api/catalogue?mode=premium-episode&episode=$1")]:
             route = next(r for r in config["routes"] if re.fullmatch(r["src"],path))
             self.assertEqual(route["dest"],dest)
 

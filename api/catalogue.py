@@ -59,6 +59,266 @@ TOPICS = {
 TOPIC_PATTERNS = {slug: re.compile(value[2]) for slug, value in TOPICS.items()}
 TOPIC_MIN_EPISODES = 2
 
+
+# Editorial corrections supplied by Timeline Story. Exclusions override automatic matching.
+TOPIC_EDITORIAL = {
+    "napoleon": [
+        [
+            "Victor Hugo",
+            "\\bvictor hugo\\b"
+        ],
+        [
+            "Napoléon et les arts",
+            "\\bnapoleon et les arts\\b"
+        ],
+        [
+            "Le Concordat",
+            "\\b(?:le )?concordat\\b"
+        ],
+        [
+            "Napoléon à la plage, un stratège dans un transat",
+            "\\bnapoleon a la plage\\b"
+        ],
+        [
+            "La fille de Napoléon",
+            "\\bfille de napoleon\\b"
+        ],
+        [
+            "Napoléon Ier et l’Administration",
+            "\\bnapoleon (?:1er|ier|i|premier) et l administration\\b"
+        ],
+        [
+            "Ose et osez Joséphine",
+            "\\bose et osez josephine\\b"
+        ],
+        [
+            "Les Cent Jours",
+            "\\bcent jours\\b"
+        ],
+        [
+            "La campagne de Russie",
+            "\\bcampagne de russie\\b"
+        ]
+    ],
+    "revolution-francaise": [
+        [
+            "Louis XVI et la Révolution",
+            "\\blouis xvi et la revolution\\b"
+        ]
+    ],
+    "louis-xiv": [
+        [
+            "Louis XIV",
+            "^(?:\\d+ \\d+ )?louis xiv\\b"
+        ],
+        [
+            "Vauban",
+            "\\bvauban\\b"
+        ],
+        [
+            "À la table du Roi Soleil",
+            "\\btable du roi soleil\\b"
+        ]
+    ],
+    "vikings": [
+        [
+            "La saga des Vikings",
+            "\\bsaga des vikings\\b"
+        ],
+        [
+            "Les Vikings et le mythe du Barbare",
+            "\\bvikings? et le mythe du barbare\\b"
+        ]
+    ],
+    "rome-antique": [
+        [
+            "Spartacus",
+            "\\bspartacus\\b"
+        ]
+    ],
+    "moyen-age": [
+        [
+            "Saint Bernard, l’art cistercien",
+            "\\bsaint bernard\\b"
+        ],
+        [
+            "L’Histoire du Livre – #1 Avant Gutenberg",
+            "\\bavant gutenberg\\b"
+        ],
+        [
+            "L’Espagne du Cid",
+            "\\bespagne du cid\\b"
+        ],
+        [
+            "Le Moyen Âge érotique",
+            "\\bmoyen age erotique\\b"
+        ],
+        [
+            "Robert Bruce et l’indépendance de l’Écosse",
+            "\\brobert bruce\\b"
+        ],
+        [
+            "Le vin, du Moyen Âge à la Renaissance",
+            "\\bvin du moyen age\\b"
+        ],
+        [
+            "Le diable au Moyen Âge",
+            "\\bdiable au moyen age\\b"
+        ],
+        [
+            "Le climat au Moyen Âge",
+            "\\bclimat au moyen age\\b"
+        ],
+        [
+            "L’écologie au Moyen Âge",
+            "\\becologie au moyen age\\b"
+        ],
+        [
+            "Rocamadour",
+            "\\brocamadour\\b"
+        ],
+        [
+            "De Bernardo Gui à Daesh",
+            "\\bbernardo gui\\b"
+        ],
+        [
+            "Paris au Moyen Âge",
+            "\\bparis au moyen age\\b"
+        ],
+        [
+            "La prostitution au Moyen Âge",
+            "\\bprostitution au moyen age\\b"
+        ],
+        [
+            "L’esclavage au Moyen Âge",
+            "\\besclavage au moyen age\\b"
+        ]
+    ],
+    "seconde-guerre-mondiale": [
+        [
+            "Pourquoi le SAS est devenu une légende",
+            "\\bpourquoi le sas est devenu une legende\\b|\\b(?:bonus )?le sas de l italie a la victoire\\b"
+        ],
+        [
+            "L’opération Fortitude",
+            "\\boperation fortitude\\b"
+        ],
+        [
+            "L’Empire contre-attaque",
+            "^(?:bonus )?(?:l )?empire contre attaque\\b"
+        ],
+        [
+            "De Gaulle, une certaine idée de la France",
+            "\\bde gaulle une certaine idee de la france\\b"
+        ],
+        [
+            "Hermann Goering",
+            "\\bhermann (?:goering|goring)\\b"
+        ],
+        [
+            "Le carburant du IIIe Reich",
+            "\\bcarburant(?: secret)? du (?:iiie|3e|iii) reich\\b"
+        ],
+        [
+            "La bombe d’Hitler",
+            "\\bbombe d hitler\\b"
+        ],
+        [
+            "Pologne 1930–1995",
+            "\\bpologne 1930 1995\\b"
+        ],
+        [
+            "Coca-Cola, l’histoire secrète",
+            "\\bcoca cola l histoire secrete\\b"
+        ],
+        [
+            "L’Allemagne occupée",
+            "\\ballemagne occupee\\b"
+        ],
+        [
+            "Les Brunhoff",
+            "\\b(?:les )?brunhoff\\b"
+        ],
+        [
+            "Histoire du pétrole",
+            "\\bhistoire du petrole\\b"
+        ],
+        [
+            "Histoire de l’Ukraine #3",
+            "\\bhistoire de l ukraine 3\\b"
+        ],
+        [
+            "Un vélo contre la barbarie nazie",
+            "\\bvelo contre (?:la )?barbarie nazie\\b"
+        ],
+        [
+            "La bataille de l’eau lourde",
+            "\\bbataille de l eau lourde\\b"
+        ],
+        [
+            "La course aux étoiles",
+            "\\bcourse aux etoiles\\b"
+        ]
+    ]
+}
+TOPIC_EXCLUSIONS = {
+    "napoleon": "\\b(?:le sceptre et la plume|la peur du peuple)\\b",
+    "revolution-francaise": "\\beloge des moches\\b",
+    "vikings": "\\b20 aout 1975\\b",
+    "rome-antique": "\\b(?:inquisition|les borgia|torture au moyen age|charette)\\b",
+    "moyen-age": "\\b(?:20 aout 1975|histoire des ninjas)\\b",
+    "seconde-guerre-mondiale": "\\binvasions barbares\\b"
+}
+# Metadata-only snapshot verified against the publisher's Premium catalogue.
+# No private feed address, GUID, description, enclosure, or playback link is stored.
+PREMIUM_BY_TOPIC = {
+    "napoleon": [
+        "La Fille de Napoléon"
+    ],
+    "louis-xiv": [
+        "Louis XIV, grandeur et décadence #5",
+        "Louis XIV, Puissance et Gloire ? #4",
+        "Louis XIV, les débuts du règne #3",
+        "Louis XIV, les Frondes #2",
+        "Louis XIV, situation du Royaume à sa naissance #1",
+        "Vauban, précurseur de la France moderne"
+    ],
+    "moyen-age": [
+        "Saint Bernard, l'art Cistercien - BONUS",
+        "Saint Bernard, l'art Cistercien",
+        "BONUS - L'Histoire du Livre - #1 Avant Gutenberg",
+        "L'Histoire du Livre - #1 Avant Gutenberg",
+        "L'Espagne du Cid",
+        "Bonus : L'Espagne du Cid",
+        "Le Moyen-Âge érotique",
+        "Bonus : Le Moyen-Âge érotique",
+        "Rocamadour"
+    ],
+    "seconde-guerre-mondiale": [
+        "BONUS - Le SAS, de l'Italie à la victoire",
+        "Pourquoi le SAS est devenu une légende ? — De l’Italie à la victoire",
+        "Pourquoi le SAS est devenu une légende ? BONUS",
+        "Pourquoi le SAS est devenu une légende ?",
+        "L'opération Fortitude !",
+        "BONUS - De Gaulle, une certaine idée de la France",
+        "De Gaulle, une certaine idée de la France",
+        "Hermann Goering, du Reich à Nuremberg - BONUS",
+        "Hermann Goering, du Reich à Nuremberg",
+        "BONUS - Le carburant secret du IIIè Reich",
+        "Le carburant secret du IIIè Reich",
+        "La bombe d'Hitler",
+        "Pologne 1930 - 1995",
+        "Coca-Cola, l'Histoire secrète",
+        "Les Brunhoff #2 : une Famille française",
+        "Les Brunhoff #1 : une Famille française",
+        "L’Histoire du Pétrole #3 - Financer une idéologie",
+        "Histoire de l’Ukraine #3 : Hitler ou Staline ?",
+        "La Course aux étoiles"
+    ]
+}
+PREMIUM_TITLES = {hashlib.sha256(title.encode("utf-8")).hexdigest()[:24]: title
+                  for titles in PREMIUM_BY_TOPIC.values() for title in titles}
+
 LIMIT = 16 * 1024 * 1024
 CACHE = {}
 XML_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -227,6 +487,7 @@ def premium_panel():
     <a class="button premium" href="/premium.html">Découvrir les avantages Premium <span aria-hidden="true">→</span></a></aside>'''
 
 STYLE = """
+.premium-label{color:#f4cc78;font-weight:700}
 :root{color-scheme:dark;--ink:#080f1e;--mid:#101d31;--card:#15233a;--blue:#166bf5;--light:#c8d6e8;--gold:#ffdf8a}
 *{box-sizing:border-box}body{margin:0;background:var(--ink);color:#fff;font:16px/1.65 'DM Sans',system-ui,sans-serif}
 a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8cc4ff;outline-offset:3px}
@@ -373,15 +634,64 @@ def public_sources(selected=None):
                 unavailable.append(key)
     return sources, unavailable
 
+
+def historical_series_decision(slug, raw_title, title):
+    if slug in ("louis-xiv", "moyen-age") and re.match(r"^(?:l )?histoire de france\b", title):
+        if slug == "louis-xiv":
+            return bool(re.search(r"\b(?:la france baroque|le siecle des lumieres|le siecle de louis xiv)\b", title))
+        number = re.search(r"\b(\d{1,2})\s*/\s*37\b", raw_title)
+        return bool(number and 4 <= int(number.group(1)) <= 21)
+    if slug == "rome-antique" and re.match(r"^(?:le )?theatre\b", title):
+        return bool(re.search(r"\b(?:la musique a rome|comedie et tragedie a rome)\b", title))
+    return None
+
+def editorial_decision(slug, raw_title):
+    title = normalize(raw_title)
+    if slug in TOPIC_EXCLUSIONS and re.search(TOPIC_EXCLUSIONS[slug],title):
+        return False
+    series = historical_series_decision(slug,raw_title,title)
+    if series is not None:
+        return series
+    if any(re.search(pattern,title) for _,pattern in TOPIC_EDITORIAL.get(slug,[])):
+        return True
+    return None
+
+def premium_key(title):
+    return hashlib.sha256(title.encode("utf-8")).hexdigest()[:24]
+
+def premium_url(title):
+    return ORIGIN + "/catalogue/premium/" + premium_key(title)
+
+def premium_topic_titles(slug):
+    return list(dict.fromkeys(t for t in PREMIUM_BY_TOPIC.get(slug,[]) if premium_key(t) in PREMIUM_TITLES))
+
+def archive_references(slug, results, premium_titles):
+    titles = [normalize(e["title"]) for _,_,e in results] + [normalize(t) for t in premium_titles]
+    return [label for label,pattern in TOPIC_EDITORIAL.get(slug,[])
+            if not any(re.search(pattern,title) for title in titles)]
+
+def premium_row(title):
+    return f'<li><a class="episode-row" href="/catalogue/premium/{premium_key(title)}"><img src="{COVERS["5000ans"]}" alt="" loading="lazy" width="56" height="56"><div class="episode-text"><div class="episode-meta"><span class="premium-label">Premium · Réservé aux abonnés</span></div><strong>{esc(title)}</strong><p class="excerpt">Consulter les modalités d’accès à cette émission.</p></div><span class="arrow" aria-hidden="true">→</span></a></li>'
+
+def render_premium_episode(title):
+    url = premium_url(title)
+    themes = "".join(f'<a class="chip" href="/catalogue/themes/{slug}">{esc(TOPICS[slug][0])}</a>' for slug in TOPICS if title in premium_topic_titles(slug))
+    body = crumbs() + f'<section class="episode-hero"><img class="episode-cover" src="{COVERS["5000ans"]}" alt="" width="260" height="260"><div><p class="eyebrow gold">TIMELINE STORY PREMIUM</p><h1>{esc(title)}</h1><p>Cette émission figure au catalogue Premium de Timeline Story. Son écoute est réservée aux abonnés.</p><div class="action-row"><a class="button premium" href="/premium.html">Devenir abonné Premium →</a><a class="button secondary" href="/abonnement.html">Déjà abonné ? Écouter</a></div></div></section><div class="chips">{themes}</div>'
+    schema = {"@context":"https://schema.org","@type":"PodcastEpisode","name":title,"url":url,"isAccessibleForFree":False,"inLanguage":"fr","partOfSeries":{"@type":"PodcastSeries","name":"5.000 ans d’Histoire – Premium"},"publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN}}
+    return page(title,"Émission réservée aux abonnés Timeline Story Premium.",url,body,schema,premium=False,image=COVERS["5000ans"])
+
 def topic_episodes(slug, sources):
     pattern = TOPIC_PATTERNS[slug]
     results = []
     for key, episodes in sources.items():
         for e in episodes:
             title, desc = normalize(e["title"]), normalize(e["description"])
+            decision = editorial_decision(slug,e["title"])
+            if decision is False:
+                continue
             title_matches, desc_matches = pattern.findall(title), pattern.findall(desc)
-            if title_matches or len(desc_matches) >= 2:
-                score = (10 if title_matches else 0) + min(3,len(desc_matches))
+            if decision is True or title_matches or len(desc_matches) >= 2:
+                score = (2 if decision is True else 0) + (10 if title_matches else 0) + min(3,len(desc_matches))
                 results.append((score,key,e))
     return sorted(results,key=lambda r:(r[0],r[2]["date"],r[2]["id"],r[1]),reverse=True)
 
@@ -389,22 +699,34 @@ def render_topic(slug, sources, unavailable):
     name, desc, _ = TOPICS[slug]
     url = topic_url(slug)
     results = topic_episodes(slug,sources)
+    premium_titles = premium_topic_titles(slug)
+    archives = archive_references(slug,results,premium_titles)
     body = crumbs() + f'<div class="breadcrumb"><a href="/catalogue/themes">Tous les thèmes</a> / {esc(name)}</div><section class="hero"><p class="eyebrow">PODCASTS D’HISTOIRE</p><h1>{esc(name)}</h1><p>{esc(desc)}</p></section>'
     if unavailable:
         body += '<p class="notice">Certaines émissions sont temporairement indisponibles. Retrouvez les résultats accessibles ci-dessous ou réessayez plus tard.</p>'
-    body += f'<div class="section-head"><h2>Les épisodes à découvrir</h2><p>{len(results)} résultat{"s" if len(results)!=1 else ""}</p></div>'
-    body += '<p>Sélection automatique à partir des titres et résumés publics, avec les correspondances les plus directes en premier.</p>'
+    if premium_titles or archives:
+        body += '<div class="chips">' + (f'<a class="chip premium-label" href="#episodes-premium">{len(premium_titles)} émission{"s" if len(premium_titles)!=1 else ""} Premium ↓</a>' if premium_titles else "") + (f'<a class="chip" href="#references-archives">{len(archives)} référence{"s" if len(archives)!=1 else ""} d’archives ↓</a>' if archives else "") + '</div>'
+    body += f'<div class="section-head"><h2>Les épisodes du catalogue public</h2><p>{len(results)} résultat{"s" if len(results)!=1 else ""}</p></div>'
+    body += '<p>Sélection éditoriale complétée par les titres et résumés publics. Les intégrales et bonus Premium figurent séparément.</p>'
     if results:
         body += '<ul class="episode-list">' + "".join(episode_row(key,e,True,True) for _,key,e in results) + '</ul>'
     else:
         body += '<div class="empty"><p>Aucun épisode correspondant pour le moment. Explorez les autres thèmes ou utilisez la recherche.</p></div>'
+    if premium_titles:
+        body += f'<div class="section-head" id="episodes-premium"><h2>Émissions réservées aux abonnés Premium</h2><p>{len(premium_titles)} titre{"s" if len(premium_titles)!=1 else ""}</p></div><ul class="episode-list">' + "".join(premium_row(t) for t in premium_titles) + '</ul><p><a class="button premium" href="/premium.html">Découvrir Timeline Story Premium →</a></p>'
+    if archives:
+        body += '<div class="section-head" id="references-archives"><h2>Autres références d’archives</h2></div><p>Ces titres ont été sélectionnés par la rédaction ; leur disponibilité et leur mode d’accès restent à confirmer.</p><ul class="episode-list">' + "".join(f'<li><div class="episode-row"><div class="episode-text"><div class="episode-meta">Accès à confirmer</div><strong>{esc(t)}</strong></div></div></li>' for t in archives) + '</ul><p><a class="series-link" href="/contact.html">Contacter Timeline Story pour retrouver un épisode →</a></p>'
     body += topic_navigation(slug) + search_form()
     schema = {"@context":"https://schema.org","@type":"CollectionPage","name":name+" – podcasts d’Histoire","description":desc,"url":url,"inLanguage":"fr","publisher":{"@type":"Organization","name":"Timeline Story","url":ORIGIN},"mainEntity":{"@type":"ItemList","numberOfItems":len(results),"itemListElement":[{"@type":"ListItem","position":i,"item":{"@type":"PodcastEpisode","name":e["title"],"url":canonical(key,e["id"]),"partOfSeries":{"@type":"PodcastSeries","name":FEEDS[key][0]}}} for i,(_,key,e) in enumerate(results,1)]}}
-    return page(name+" – podcasts d’Histoire",desc,url,body,schema,noindex=len(results)<TOPIC_MIN_EPISODES and not unavailable)
+    items = schema["mainEntity"]["itemListElement"]
+    for title in premium_titles:
+        items.append({"@type":"ListItem","position":len(items)+1,"item":{"@type":"PodcastEpisode","name":title,"url":premium_url(title),"isAccessibleForFree":False}})
+    schema["mainEntity"]["numberOfItems"] = len(items)
+    return page(name+" – podcasts d’Histoire",desc,url,body,schema,noindex=len(items)<TOPIC_MIN_EPISODES and not unavailable)
 
 def sitemap_topics(sources):
     root = ET.Element("{"+XML_NS+"}urlset")
-    urls = [topic_url()] + [topic_url(slug) for slug in TOPICS if len(topic_episodes(slug,sources)) >= TOPIC_MIN_EPISODES]
+    urls = [topic_url()] + [topic_url(slug) for slug in TOPICS if len(topic_episodes(slug,sources)) + len(premium_topic_titles(slug)) >= TOPIC_MIN_EPISODES] + [premium_url(t) for t in PREMIUM_TITLES.values()]
     for url in urls:
         node = ET.SubElement(root, "{"+XML_NS+"}url")
         ET.SubElement(node, "{"+XML_NS+"}loc").text = url
@@ -458,6 +780,11 @@ def respond(query):
     mode = query.get("mode", ["index"])[0]
     series = query.get("series", [""])[0]
     episode = query.get("episode", [""])[0]
+    if mode == "premium-episode":
+        title = PREMIUM_TITLES.get(episode)
+        if title is None:
+            return 404, "text/plain", "Épisode introuvable"
+        return 200, "text/html", render_premium_episode(title)
     if mode == "topics":
         return 200, "text/html", render_topics_index()
     if mode == "topic":
